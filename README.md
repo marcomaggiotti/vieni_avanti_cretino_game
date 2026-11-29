@@ -1,6 +1,6 @@
 # Vieni avanti, cretino! — il gioco
 
-Gioco d'azione "a click" ispirato al film *Vieni avanti cretino* (1982) di Luciano Salce, con Lino Banfi e Franco Bracardi.
+Gioco d'azione "a click" in stile avventura punta-e-clicca anni '80 (pixel art 320×240, dialoghi a scelta multipla) ispirato al film *Vieni avanti cretino* (1982) di Luciano Salce, con Lino Banfi e Franco Bracardi.
 
 Pasquale Baudaffi esce di galera grazie a un'amnistia e il cugino Gaetano gli trova un lavoro dopo l'altro.
 Ogni lavoro è un minigioco di circa 30 secondi:
