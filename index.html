@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vieni Avanti Cretino</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<style>
+/* Layout: one 4:3 pixel-art screen (320x240 upscaled), scene on top, purple dialogue/verb panel at the bottom.
+   Single dark look on purpose: a late-80s point-and-click adventure on a CRT. */
+:root {
+  --void: #0b0814;
+  --panel: #1a1430;
+  --lilac: #c8a0ff;
+  --sun: #ffd84a;
+  --paper: #f4ecff;
+  --pixel: "Press Start 2P", "Courier New", monospace;
+  --vt: "VT323", "Courier New", monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--void); color: var(--paper); font-family: var(--vt);
+  overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+}
+[hidden] { display: none !important; }
+#app {
+  height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+#stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+canvas {
+  display: block; image-rendering: pixelated; image-rendering: crisp-edges;
+  touch-action: none; cursor: crosshair; background: #000;
+  box-shadow: 0 0 0 2px #3a2a5a, 0 0 0 6px #120c22, 0 20px 60px rgba(0,0,0,.7);
+}
+#bar { width: 100%; max-width: 960px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 17px; color: #8a78b0; }
+#bar p { margin: 0; min-width: 0; }
+#mute { font-family: var(--pixel); font-size: 10px; background: var(--panel); color: var(--lilac); border: 2px solid #3a2a5a; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
+#mute:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage"><canvas id="cv" aria-label="Vieni avanti cretino: schermata di gioco. Clicca per interagire."></canvas></div>
+  <div id="bar">
+    <p>Ispirato al film di Luciano Salce (1982) con Lino Banfi e Franco Bracardi.</p>
+    <button id="mute">SUONO: SÌ</button>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+/* ================= setup ================= */
+const BW = 320, BH = 240, SH = 176;          // buffer size, scene height (panel below)
+const cv = document.getElementById('cv'), m = cv.getContext('2d');
+const buf = document.createElement('canvas'); buf.width = BW; buf.height = BH;
+const b = buf.getContext('2d');
+let S = 2;                                    // main px per buffer px
+const VT = '"VT323","Courier New",monospace';
+const PX = '"Press Start 2P","Courier New",monospace';
+const EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+const rnd = (a, z) => a + Math.random() * (z - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const clamp = (v, a, z) => Math.max(a, Math.min(z, v));
+
+function resize() {
+  const st = document.getElementById('stage').getBoundingClientRect();
+  let w = Math.min(st.width, st.height * 4 / 3, 1280);
+  w = Math.max(240, Math.floor(w / 4) * 4);
+  const h = w * 3 / 4, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  S = cv.width / BW;
+  m.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+
+/* ================= audio ================= */
+let actx = null, muted = false;
+try { muted = localStorage.getItem('vac-muted') === '1'; } catch (e) {}
+const muteBtn = document.getElementById('mute');
+const setMuteLabel = () => muteBtn.textContent = muted ? 'SUONO: NO' : 'SUONO: SÌ';
+setMuteLabel();
+muteBtn.addEventListener('click', () => { muted = !muted; setMuteLabel(); try { localStorage.setItem('vac-muted', muted ? '1' : '0'); } catch (e) {} });
+function beep(f, d = .1, type = 'square', v = .05, slide = 0) {
+  if (muted) return;
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + d);
+    gn.gain.setValueAtTime(v, t); gn.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + .02);
+  } catch (e) {}
+}
+const sfx = {
+  hit: () => { beep(660, .07); setTimeout(() => beep(990, .08), 55); },
+  bad: () => beep(180, .3, 'sawtooth', .06, -90),
+  blip: () => beep(520, .04, 'square', .03),
+  talk: () => beep(rnd(200, 320), .03, 'square', .02),
+  win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, .15), i * 110)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, .2, 'sawtooth'), i * 150)),
+  fill: () => beep(rnd(200, 260), .04, 'triangle', .02),
+};
+
+/* ================= pixel helpers (buffer) ================= */
+function R(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+function circ(c, cx, cy, r, col) {
+  c.fillStyle = col;
+  for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(r * r - dy * dy)); c.fillRect(Math.round(cx - w), Math.round(cy + dy), w * 2 + 1, 1); }
+}
+function dither(c, x, y, w, h, col) { c.fillStyle = col; for (let j = 0; j < h; j++) for (let i = (j % 2); i < w; i += 2) c.fillRect(x + i, y + j, 1, 1); }
+function em(c, ch, x, y, size, flip = false) {
+  c.save(); c.translate(Math.round(x), Math.round(y)); if (flip) c.scale(-1, 1);
+  c.font = `${size}px ${EMO}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, 0, 0); c.restore();
+}
+function ring(c, x, y, r, frac, col) {
+  c.beginPath(); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(frac, 0, 1));
+  c.strokeStyle = col; c.lineWidth = 2; c.stroke();
+}
+function pbar(c, x, y, w, h, frac, col) { R(c, x, y, w, h, '#120c22'); R(c, x + 1, y + 1, Math.max(1, (w - 2) * clamp(frac, 0, 1)), h - 2, col); }
+const patCol = p => p > .5 ? '#5ee07a' : p > .25 ? '#ffd84a' : '#ff5a4a';
+const HEART = ['.xx.xx.', 'xxxxxxx', 'xxxxxxx', '.xxxxx.', '..xxx..', '...x...'];
+function heart(c, x, y, col) { HEART.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === 'x') R(c, x + i, y + j, 1, 1, col); })); }
+function cache(w, h, fn) { const k = document.createElement('canvas'); k.width = w; k.height = h; fn(k.getContext('2d')); return k; }
+
+/* ================= text helpers (main canvas, crisp) ================= */
+function tx(s, x, y, size, col, o = {}) {
+  const font = o.font || VT, align = o.align || 'center';
+  m.font = `${Math.round(size * S)}px ${font}`; m.textAlign = align; m.textBaseline = o.base || 'middle';
+  const X = x * S, Y = y * S, d = Math.max(1, Math.round(S * .5));
+  if (o.shadow !== false) {
+    m.fillStyle = o.outline || '#000';
+    for (const [dx, dy] of [[-d, 0], [d, 0], [0, -d], [0, d], [d, d], [-d, -d], [d, -d], [-d, d]]) m.fillText(s, X + dx, Y + dy);
+  }
+  m.fillStyle = col; m.fillText(s, X, Y);
+}
+function wrap(s, maxW, size, font = VT) {
+  m.font = `${Math.round(size * S)}px ${font}`;
+  const words = s.split(' '), lines = []; let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (m.measureText(t).width / S > maxW && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+/* ================= characters (hand-placed pixels) ================= */
+const C = {
+  skin: '#e8a878', skinD: '#c07a50', hair: '#2a1c18', suit: '#8a5a32', suitD: '#6a4020',
+  shirt: '#efe6cc', tie: '#c03030', pants: '#4e3c2e', shoe: '#1e1410', eye: '#101018', mouth: '#7a2020',
+  gSkin: '#f0c098', gHair: '#3a2418', gSuit: '#5c6f86', gSuitD: '#465670', gTie: '#2a4a9a', gPants: '#3a4658', lens: '#bfe2f5',
+};
+// Pasquale: balding, side hair, thick mustache, round belly, brown suit. 20x44, (fx,fy) = feet centre.
+function drawPasquale(c, fx, fy, o = {}) {
+  const bob = o.walk ? Math.round(Math.abs(Math.sin(o.t * 10))) : (Math.sin((o.t || 0) * 2) > .7 ? 1 : 0);
+  const x = Math.round(fx - 10), y = Math.round(fy - 44 + bob);
+  const r = (a, b2, w, h, col) => R(c, x + a, y + b2, w, h, col);
+  R(c, fx - 9, fy - 1, 18, 2, 'rgba(0,0,0,.35)');                 // shadow
+  r(3, 42 - bob, 6, 2, C.shoe); r(11, 42 - bob, 6, 2, C.shoe);
+  r(5, 30, 4, 12 - bob, C.pants); r(11, 30, 4, 12 - bob, C.pants); r(5, 30, 10, 4, C.pants);
+  r(3, 17, 14, 14, C.suit); r(2, 21, 16, 9, C.suit); r(14, 17, 3, 13, C.suitD); r(15, 21, 3, 9, C.suitD);
+  r(8, 17, 4, 6, C.shirt); r(9, 18, 2, 8, C.tie);
+  r(1, 18, 3, 12, C.suit); r(16, 18, 3, 12, C.suitD);
+  if (o.arms) { r(0, 12, 3, 8, C.suit); r(17, 12, 3, 8, C.suitD); r(0, 9, 3, 3, C.skin); r(17, 9, 3, 3, C.skin); }
+  else { r(1, 30, 3, 3, C.skin); r(16, 30, 3, 3, C.skin); }
+  r(8, 15, 4, 2, C.skinD);
+  r(5, 3, 10, 12, C.skin); r(4, 5, 12, 8, C.skin); r(6, 2, 8, 1, C.skin); r(14, 6, 2, 7, C.skinD);
+  r(4, 5, 1, 5, C.hair); r(15, 5, 1, 5, C.hair); r(5, 4, 1, 2, C.hair); r(14, 4, 1, 2, C.hair);
+  r(3, 7, 1, 3, C.skin); r(16, 7, 1, 3, C.skinD);
+  r(8, 3, 3, 1, '#f6c89c');                                       // shine on the bald head
+  if (o.mood === 'sad') { r(6, 6, 2, 1, C.hair); r(8, 5, 1, 1, C.hair); r(12, 6, 2, 1, C.hair); r(11, 5, 1, 1, C.hair); }
+  else if (o.mood === 'happy') { r(6, 5, 3, 1, C.hair); r(11, 5, 3, 1, C.hair); }
+  else { r(6, 6, 3, 1, C.hair); r(11, 6, 3, 1, C.hair); }
+  const blink = Math.sin((o.t || 0) * 1.7) > .97;
+  r(7, 7, 1, blink ? 1 : 2, C.eye); r(12, 7, 1, blink ? 1 : 2, C.eye);
+  r(9, 8, 2, 3, C.skinD);
+  r(6, 11, 8, 2, C.hair); r(5, 12, 2, 1, C.hair); r(13, 12, 2, 1, C.hair);
+  const open = o.talk && Math.floor((o.t || 0) * 9) % 2 === 0;
+  if (o.mood === 'happy') { r(7, 13, 6, 1, C.mouth); r(6, 12, 1, 1, C.mouth); r(13, 12, 1, 1, C.mouth); }
+  else if (o.mood === 'sad') r(8, 13, 4, open ? 2 : 1, C.mouth), r(7, 14, 1, 1, C.mouth), r(12, 14, 1, 1, C.mouth);
+  else r(8, 13, 4, open ? 2 : 1, C.mouth);
+}
+// Gaetano: taller, curly hair, glasses, grey suit. 20x48.
+function drawGaetano(c, fx, fy, o = {}) {
+  const bob = Math.sin((o.t || 0) * 2 + 1) > .7 ? 1 : 0;
+  const x = Math.round(fx - 10), y = Math.round(fy - 48 + bob);
+  const r = (a, b2, w, h, col) => R(c, x + a, y + b2, w, h, col);
+  R(c, fx - 8, fy - 1, 16, 2, 'rgba(0,0,0,.35)');
+  r(4, 46 - bob, 5, 2, C.shoe); r(11, 46 - bob, 5, 2, C.shoe);
+  r(5, 32, 4, 14 - bob, C.gPants); r(11, 32, 4, 14 - bob, C.gPants);
+  r(4, 17, 12, 16, C.gSuit); r(13, 17, 3, 16, C.gSuitD);
+  r(8, 17, 4, 6, '#ffffff'); r(9, 18, 2, 9, C.gTie);
+  if (o.arms) { r(1, 10, 3, 9, C.gSuit); r(16, 10, 3, 9, C.gSuitD); r(1, 7, 3, 3, C.gSkin); r(16, 7, 3, 3, C.gSkin); }
+  else { r(2, 18, 3, 13, C.gSuit); r(15, 18, 3, 13, C.gSuitD); r(2, 31, 3, 3, C.gSkin); r(15, 31, 3, 3, C.gSkin); }
+  r(8, 15, 4, 2, C.skinD);
+  r(5, 3, 10, 12, C.gSkin); r(13, 5, 2, 9, '#d8a47c');
+  r(4, 1, 12, 4, C.gHair); r(5, 0, 3, 1, C.gHair); r(9, 0, 3, 1, C.gHair); r(13, 0, 2, 1, C.gHair);
+  r(4, 5, 1, 4, C.gHair); r(15, 5, 1, 4, C.gHair); r(6, 4, 1, 1, C.gHair); r(10, 4, 1, 1, C.gHair);
+  r(6, 7, 3, 2, C.lens); r(11, 7, 3, 2, C.lens); r(9, 7, 2, 1, C.eye); r(5, 7, 1, 1, C.eye); r(14, 7, 1, 1, C.eye);
+  r(7, 8, 1, 1, C.eye); r(12, 8, 1, 1, C.eye);
+  if (o.mood === 'angry') { r(6, 5, 2, 1, C.gHair); r(8, 6, 1, 1, C.gHair); r(12, 5, 2, 1, C.gHair); r(11, 6, 1, 1, C.gHair); }
+  else { r(6, 6, 3, 1, C.gHair); r(11, 6, 3, 1, C.gHair); }
+  r(9, 9, 2, 2, '#d8a47c');
+  r(7, 11, 6, 1, C.gHair);
+  const open = o.talk && Math.floor((o.t || 0) * 9) % 2 === 0;
+  r(8, 13, 4, open ? 2 : 1, C.mouth);
+}
+
+/* ================= game state ================= */
+const g = {
+  scene: 'talk', li: 0, score: 0, levelStartScore: 0, patience: 5, time: 0, streak: 0, t: 0,
+  floaters: [], parts: [], shake: 0, px: -99, py: -99,
+  D: null, L: null, view: { bg: 'prison', cast: {}, dim: false, title: null },
+  queue: [], item: null, itemT: 0, mood: null, moodT: 0, bark: null,
+};
+let best = 0;
+try { best = +localStorage.getItem('vac-best') || 0; } catch (e) {}
+const fmt = n => n.toLocaleString('it-IT');
+const mult = () => Math.min(3, 1 + Math.floor(g.streak / 5) * .5);
+function floater(text, x, y, col = '#fff', size = 11) { g.floaters.push({ text, x, y, t: 0, col, size }); }
+function sparks(x, y, ch = '✨', n = 4) { for (let i = 0; i < n; i++) g.parts.push({ x, y, vx: rnd(-60, 60), vy: rnd(-110, -30), t: 0, ch, s: rnd(7, 11) }); }
+function setMood(mood, t) { g.mood = mood; g.moodT = t; }
+function hit(pts, msg, x, y) {
+  g.streak++; const mu = mult(), v = Math.round(pts * mu); g.score += v; sfx.hit();
+  floater(`+${v}${mu > 1 ? ' x' + mu : ''}`, x, y - 12, '#ffd84a', 12);
+  if (msg) floater(msg, x, y, '#ffffff', 10);
+  sparks(x, y); setMood('happy', .5);
+}
+const BARKS = ['Porca miseria!', 'Madonna santa!', 'Uè, uè, uè!', 'Mannaggia!', 'Ma che sto a fa\'?', 'Non è colpa mia!'];
+function mistake(msg, x, y) {
+  g.streak = 0; g.patience--; g.shake = .3; sfx.bad();
+  floater(msg, x, y, '#ff6a5a', 11); setMood('sad', 1.1); g.bark = { text: pick(BARKS), t: 1.3 };
+  if (g.patience <= 0) fail();
+}
+
+/* ================= LEVELS ================= */
+// Each level: bg(c) static, draw(L,c) dynamic in buffer, text(L) crisp text on top, hover(L,x,y) -> action line.
+const LEVELS = [
+/* 1 — Studio dentistico */
+{
+  name: 'Lo studio dentistico', duration: 32, px: 292, verb: 'Cura il paziente',
+  intro: [
+    { who: 'N', text: 'Primo lavoro: assistente in uno studio dentistico. Fino a poco tempo fa, in questi locali c\'era una casa chiusa.' },
+    { who: 'G', text: 'Curi i pazienti col mal di denti. E se entra qualcuno a chiedere della signorina Jolanda, lo lasci stare!' },
+    { choice: [
+      { t: 'Chi è la signorina Jolanda?', then: [{ who: 'P', text: 'Chi è la signorina Jolanda?' }, { who: 'G', text: 'Non lo vuoi sapere, Pasquale.' }] },
+      { t: 'Io sono un professionista, Gaetano.', then: [{ who: 'P', text: 'Io sono un professionista, Gaetano.' }, { who: 'G', text: 'Da quando?' }] },
+      { t: 'Ma il dentista dov\'è?', then: [{ who: 'P', text: 'Ma il dentista dov\'è?' }, { who: 'G', text: 'Di là. Tu fai l\'assistente. Assisti!' }] },
+    ] },
+    { who: 'N', text: 'COME SI GIOCA: clicca i pazienti che urlano prima che il cerchio rosso si chiuda. Non cliccare i signori in giacca.' },
+  ],
+  outro: [
+    { who: 'N', text: 'Il dentista licenzia Pasquale lo stesso: ha fatto l\'anestesia anche alla segretaria.' },
+    { who: 'P', text: 'Ma quella si lamentava! Io pensavo che le faceva male un dente!' },
+  ],
+  bg(c) {
+    for (let i = 0; i < 40; i++) R(c, i * 8, 0, 8, SH, i % 2 ? '#e8a0b4' : '#f2b8c8');
+    for (let y = 44; y < 130; y += 16) for (let x = (y / 16 % 2) * 8 + 4; x < BW; x += 16) R(c, x, y, 2, 2, '#c87090');
+    R(c, 0, 128, BW, 2, '#7a3050');
+    for (let y = 130; y < SH; y += 8) for (let x = 0; x < BW; x += 8) R(c, x, y, 8, 8, ((x + y) / 8) % 2 ? '#e8e0d0' : '#b8b0a0');
+    R(c, 60, 6, 200, 34, '#5a1030'); R(c, 62, 8, 196, 30, '#7a1a40');
+    for (const lx of [30, 290]) { R(c, lx - 1, 0, 2, 8, '#333'); R(c, lx - 6, 8, 12, 14, '#d02020'); R(c, lx - 4, 10, 8, 10, '#ff6040'); R(c, lx - 6, 22, 12, 2, '#701010'); }
+    for (const s of this.slotPos) {
+      R(c, s[0] - 14, s[1] - 26, 28, 16, '#226d78'); R(c, s[0] - 12, s[1] - 24, 24, 4, '#2f8f9d');
+      R(c, s[0] - 17, s[1] - 10, 34, 10, '#2f8f9d'); R(c, s[0] - 17, s[1] - 2, 34, 2, '#1a5560');
+      R(c, s[0] - 2, s[1], 4, 7, '#9aa4ad'); R(c, s[0] - 9, s[1] + 7, 18, 2, '#6a747d');
+    }
+  },
+  slotPos: [[62, 84], [142, 84], [222, 84], [62, 150], [142, 150], [222, 150]],
+  init(L) { L.slots = this.slotPos.map(([x, y]) => ({ x, y, st: 'idle', t: 0, win: 1, face: '🧑' })); L.spawn = .6; },
+  update(L, dt, p) {
+    L.spawn -= dt;
+    if (L.spawn <= 0) {
+      L.spawn = 1.05 - p * .5;
+      const free = L.slots.filter(s => s.st === 'idle');
+      if (free.length) {
+        const s = pick(free);
+        if (Math.random() < .2 + p * .1) { s.st = 'decoy'; s.win = s.t = 1.7; }
+        else { s.st = 'pain'; s.win = s.t = 1.9 - p * .8; s.face = pick(['🧑', '👩', '👨', '👵', '👴', '🧒']); }
+      }
+    }
+    for (const s of L.slots) {
+      if (s.st === 'idle') continue;
+      s.t -= dt;
+      if (s.t <= 0) {
+        if (s.st === 'pain') { s.st = 'cool'; s.t = .6; s.angry = true; mistake('AHIAAA!', s.x, s.y - 34); }
+        else { s.st = 'idle'; s.angry = false; }
+      }
+    }
+  },
+  draw(L, c) {
+    for (const s of L.slots) {
+      const hx = s.x, hy = s.y - 18;
+      if (s.st === 'pain') {
+        dither(c, hx - 13, hy - 12, 26, 24, 'rgba(255,60,60,.5)');
+        em(c, '😫', hx + Math.round(Math.sin(g.t * 40)), hy, 20);
+        em(c, '🦷', hx + 12, hy - 12 + Math.round(Math.sin(g.t * 12) * 2), 10);
+        ring(c, hx, hy, 14, s.t / s.win, '#ff3030');
+      } else if (s.st === 'decoy') {
+        em(c, '🤵', hx, hy, 20);
+        R(c, hx - 30, hy - 30, 60, 13, '#ffffff'); R(c, hx - 3, hy - 17, 6, 3, '#ffffff');
+      } else if (s.st === 'cool') em(c, s.angry ? '😡' : '😁', hx, hy, 20);
+    }
+  },
+  text(L) {
+    tx('VILLA ROSA', 160, 16, 9, '#f2b8c8', { font: PX });
+    m.fillStyle = '#ffd84a'; m.fillRect(112 * S, 16 * S, 96 * S, Math.max(1, S));
+    tx('STUDIO DENTISTICO', 160, 30, 8, '#ffd84a', { font: PX });
+    for (const s of L.slots) if (s.st === 'decoy') tx('Jolanda c\'è?', s.x, s.y - 41.5, 10, '#7a1a40', { shadow: false });
+  },
+  hover(L, x, y) {
+    for (const s of L.slots) if (dist(x, y, s.x, s.y - 18) < 16) {
+      if (s.st === 'pain') return 'Cura il paziente';
+      if (s.st === 'decoy') return 'Guarda il vecchio cliente (meglio non toccarlo)';
+      return 'Guarda la poltrona';
+    }
+    return null;
+  },
+  down(L, x, y) {
+    for (const s of L.slots) {
+      if (dist(x, y, s.x, s.y - 18) > 16) continue;
+      if (s.st === 'pain') { hit(100, pick(['Tolto!', 'Fatto!', 'Via il dente!']), s.x, s.y - 30); s.st = 'cool'; s.t = .5; s.angry = false; return; }
+      if (s.st === 'decoy') { s.st = 'idle'; mistake('Qui ora si curano i denti!', s.x, s.y - 40); return; }
+    }
+  },
+},
+
+/* 2 — Guardacaccia */
+{
+  name: 'Il guardacaccia', duration: 32, px: 294, verb: 'Arresta il bracconiere',
+  intro: [
+    { who: 'G', text: 'Ti ho trovato un posto da guardacaccia in una riserva. Aria buona, boschi, niente tentazioni.' },
+    { choice: [
+      { t: 'Io e la natura, come San Francesco!', then: [{ who: 'P', text: 'Io e la natura, Gaetano. Come San Francesco, ma con il fischietto.' }, { who: 'G', text: 'San Francesco non ammanettava la gente.' }] },
+      { t: 'E se c\'è il lupo?', then: [{ who: 'P', text: 'E se c\'è il lupo?' }, { who: 'G', text: 'Il lupo ha più paura di te. Come tutti, del resto.' }] },
+    ] },
+    { who: 'N', text: 'COME SI GIOCA: clicca i bracconieri che spuntano dai cespugli prima che scappino. Gli animali non si toccano!' },
+  ],
+  outro: [
+    { who: 'N', text: 'Pasquale cattura una ventina di bracconieri. Uno era il conte, padrone della riserva, a caccia di frodo nella sua stessa tenuta.' },
+    { who: 'G', text: 'Il conte, Pasquale! Hai ammanettato il conte!' },
+  ],
+  bg(c) {
+    const bands = ['#5a8ad8', '#6a9ae0', '#7aaae6', '#8cbaea', '#a0caee', '#b8daf0', '#d0e8f0'];
+    bands.forEach((col, i) => R(c, 0, i * 7, BW, 7, col));
+    circ(c, 52, 16, 8, '#fff6c0');
+    for (let x = 0; x < BW; x++) { const h = 40 + Math.round(Math.sin(x / 23) * 8 + Math.sin(x / 9) * 3); R(c, x, h, 1, 60 - h, '#6a7aa0'); }
+    for (let x = 0; x < BW; x++) { const h = 50 + Math.round(Math.sin(x / 31 + 2) * 5); R(c, x, h, 1, SH - h, '#4f8a3c'); }
+    R(c, 0, 62, BW, SH - 62, '#5c9a44'); dither(c, 0, 62, BW, 6, '#4f8a3c');
+    R(c, 0, 110, BW, SH - 110, '#4f8a3c'); dither(c, 0, 108, BW, 4, '#5c9a44');
+    for (const [tx0, ty, s] of [[10, 60, 1], [24, 56, 1.3], [300, 58, 1.2], [270, 62, .9], [150, 54, .8]]) {
+      R(c, tx0 - 1, ty - 2, 3, 8 * s, '#5a3a20');
+      for (let k = 0; k < 4; k++) { const w = Math.round((4 + k * 3) * s); R(c, tx0 - w, ty - Math.round((22 - k * 5) * s), w * 2 + 1, Math.round(5 * s), k % 2 ? '#2e6a30' : '#26582a'); }
+    }
+    R(c, 248, 16, 2, 30, '#5a3a20'); R(c, 222, 12, 54, 18, '#7b4a24'); R(c, 223, 13, 52, 16, '#93602e');
+  },
+  bushPos: [[40, 78], [105, 72], [170, 78], [232, 72], [62, 134], [140, 142], [212, 134]],
+  init(L) { L.bushes = this.bushPos.map(([x, y]) => ({ x, y, st: 'idle', t: 0, win: 1, rise: 0 })); L.animals = []; L.spawn = .5; L.aspawn = .8; },
+  update(L, dt, p) {
+    L.spawn -= dt; L.aspawn -= dt;
+    if (L.spawn <= 0) {
+      L.spawn = 1 - p * .45;
+      const free = L.bushes.filter(bb => bb.st === 'idle');
+      if (free.length) { const bb = pick(free); bb.st = 'up'; bb.win = bb.t = 1.7 - p * .6; }
+    }
+    if (L.aspawn <= 0) {
+      L.aspawn = rnd(.9, 1.6) - p * .4;
+      const lane = pick([100, 162, 60]), dir = Math.random() < .5 ? 1 : -1;
+      L.animals.push({ x: dir > 0 ? -16 : 260, y: lane + rnd(-4, 4), vx: dir * rnd(55, 100 + p * 50), ch: pick(['🦌', '🐗', '🐇', '🦊', '🦔']), hop: rnd(0, 6) });
+    }
+    for (const bb of L.bushes) {
+      if (bb.st === 'up') { bb.rise = Math.min(1, bb.rise + dt * 6); bb.t -= dt; if (bb.t <= 0) { bb.st = 'down'; mistake('È scappato!', bb.x, bb.y - 26); } }
+      else if (bb.st !== 'idle') { bb.rise = Math.max(0, bb.rise - dt * 5); if (bb.rise <= 0) bb.st = 'idle'; }
+    }
+    for (const a of L.animals) { a.x += a.vx * dt; a.hop += dt * 12; }
+    L.animals = L.animals.filter(a => a.x > -20 && a.x < 280 && !a.dead);
+  },
+  draw(L, c) {
+    for (const bb of [...L.bushes].sort((p1, p2) => p1.y - p2.y)) {
+      if (bb.rise > 0) {
+        const py = bb.y - 6 - Math.round(bb.rise * 12);
+        em(c, bb.st === 'caught' ? '😵' : '🕵️', bb.x, py, 18);
+        if (bb.st === 'up') ring(c, bb.x, py, 12, bb.t / bb.win, '#ffd84a');
+      }
+      for (const [dx, dy, r] of [[-10, 2, 9], [0, -2, 11], [10, 2, 9], [-4, 6, 8], [5, 6, 8]]) circ(c, bb.x + dx, bb.y + dy, r, '#2a6428');
+      circ(c, bb.x - 3, bb.y - 5, 5, '#3a7e34'); circ(c, bb.x + 6, bb.y - 1, 3, '#3a7e34');
+    }
+    for (const a of L.animals) em(c, a.ch, a.x, a.y - Math.round(Math.abs(Math.sin(a.hop)) * 3), 16, a.vx > 0);
+  },
+  text() { tx('RISERVA', 249, 18, 6, '#ffe9b0', { font: PX }); tx('vietato cacciare', 249, 25, 8, '#ffe9b0'); },
+  hover(L, x, y) {
+    for (const bb of L.bushes) if (bb.st === 'up' && dist(x, y, bb.x, bb.y - 6 - bb.rise * 12) < 14) return 'Arresta il bracconiere';
+    for (const a of L.animals) if (dist(x, y, a.x, a.y) < 11) return 'Guarda l\'animale (non toccarlo!)';
+    for (const bb of L.bushes) if (dist(x, y, bb.x, bb.y) < 14) return 'Guarda il cespuglio';
+    return null;
+  },
+  down(L, x, y) {
+    for (const bb of L.bushes) if (bb.st === 'up' && bb.rise > .4 && dist(x, y, bb.x, bb.y - 6 - bb.rise * 12) < 15) {
+      bb.st = 'caught'; hit(150, pick(['Preso!', 'Fermo lì!', 'In nome della legge!']), bb.x, bb.y - 20); return;
+    }
+    for (const a of L.animals) if (dist(x, y, a.x, a.y) < 11) { a.dead = true; sparks(a.x, a.y, '💨', 3); mistake(a.ch === '🐗' ? 'Il cinghiale no!' : 'Gli animali no!', a.x, a.y - 12); return; }
+  },
+},
+
+/* 3 — Cameriere al bar */
+{
+  name: 'Il cameriere al bar', duration: 34, px: 280, verb: 'Prendi la consumazione',
+  intro: [
+    { who: 'G', text: 'Bar dello sport, cameriere. Facile: il cliente ordina, tu porti. Fine.' },
+    { choice: [
+      { t: 'Ho la memoria di un elefante!', then: [{ who: 'P', text: 'Gaetano, io ho la memoria di un elefante. Di un elefante vecchio, ma sempre elefante.' }] },
+      { t: 'Posso assaggiare le consumazioni?', then: [{ who: 'P', text: 'Posso assaggiare le consumazioni? Per controllo qualità.' }, { who: 'G', text: 'NO.' }] },
+    ] },
+    { who: 'N', text: 'COME SI GIOCA: clicca una consumazione sul bancone, poi il cliente che l\'ha ordinata. Se sbagli ti danno del cretino.' },
+  ],
+  outro: [
+    { who: 'N', text: 'Tutto fila liscio, finché Pasquale non mette lo zucchero nel bitter del proprietario. Licenziato in tronco.' },
+    { who: 'P', text: 'Era amaro, poverino! Gli ho fatto un favore!' },
+  ],
+  items: ['☕', '🍷', '🍺', '🍨'],
+  seatX: [34, 94, 154, 214],
+  bg(c) {
+    for (let x = 0; x < BW; x += 16) { R(c, x, 0, 16, 140, (x / 16) % 2 ? '#5a3420' : '#663c24'); R(c, x, 0, 1, 140, '#4a2a18'); }
+    R(c, 0, 30, BW, 3, '#3a2010');
+    const cols = ['#2a8a3a', '#c8a030', '#8a2020', '#d8d0c0', '#3060a0', '#a06030'];
+    for (let i = 0; i < 26; i++) { const x = 6 + i * 12, h = 10 + (i * 7 % 6); R(c, x, 30 - h, 6, h, cols[i % cols.length]); R(c, x + 2, 30 - h - 3, 2, 3, cols[i % cols.length]); R(c, x + 1, 30 - h + 2, 1, h - 4, 'rgba(255,255,255,.35)'); }
+    R(c, 100, 36, 120, 16, '#1a0e08'); R(c, 101, 37, 118, 14, '#2a1a10');
+    for (const x of this.seatX) { R(c, x - 18, 102, 36, 5, '#d9d2c3'); R(c, x - 18, 106, 36, 2, '#a8a090'); R(c, x - 2, 108, 4, 26, '#7a746a'); R(c, x - 8, 134, 16, 2, '#5a544a'); }
+    R(c, 0, 138, BW, SH - 138, '#8a5a34'); R(c, 0, 138, BW, 5, '#b07a44'); R(c, 0, 143, BW, 1, '#5a3418');
+    for (let x = 0; x < BW; x += 24) R(c, x, 144, 1, SH - 144, '#7a4c2a');
+  },
+  init(L) { L.seats = this.seatX.map(x => ({ x, y: 80, c: null, delay: rnd(.2, 1.4) })); L.held = null; },
+  update(L, dt, p) {
+    for (const s of L.seats) {
+      if (!s.c) { s.delay -= dt; if (s.delay <= 0) s.c = { face: pick(['🧔', '👵', '👴', '👩', '👨', '🧑', '👱']), order: pick(this.items), pat: 1, rate: 1 / (8 - p * 3.2), mood: 0 }; }
+      else if (s.c.mood === 0) { s.c.pat -= s.c.rate * dt; if (s.c.pat <= 0) { s.c.mood = -1; s.c.leave = .7; mistake('Me ne vado!', s.x, s.y - 40); } }
+      else { s.c.leave -= dt; if (s.c.leave <= 0) { s.c = null; s.delay = rnd(.4, 1.5) - p * .3; } }
+    }
+  },
+  draw(L, c) {
+    for (const s of L.seats) {
+      const cu = s.c; if (!cu) continue;
+      c.globalAlpha = cu.mood ? clamp(cu.leave / .7, 0, 1) : 1;
+      em(c, cu.mood === 1 ? '😋' : cu.mood === -1 ? '😠' : (cu.pat < .35 ? '😤' : cu.face), s.x, s.y + 8, 22);
+      if (cu.mood === 0) {
+        R(c, s.x - 11, s.y - 28, 22, 18, '#ffffff'); R(c, s.x - 2, s.y - 10, 4, 3, '#ffffff');
+        em(c, cu.order, s.x, s.y - 19, 13);
+        pbar(c, s.x - 16, s.y + 32, 32, 4, cu.pat, patCol(cu.pat));
+      }
+      c.globalAlpha = 1;
+    }
+    this.items.forEach((it, i) => {
+      const x = 40 + i * 50, y = 160, held = L.held === it;
+      R(c, x - 18, y - 14, 36, 28, held ? '#ffd84a' : '#3a2010'); R(c, x - 16, y - 12, 32, 24, held ? '#fff2a8' : '#f0e6d0');
+      em(c, it, x, y, 18);
+    });
+    if (L.held && g.px > 0) { R(c, g.px - 8, g.py + 2, 16, 2, '#c0c0c8'); em(c, L.held, g.px, g.py - 5, 12); }
+  },
+  text() { tx('BAR DELLO SPORT', 160, 44.5, 7, '#ffd84a', { font: PX }); },
+  hover(L, x, y) {
+    if (y > 144) { const i = this.items.findIndex((it, k) => Math.abs(x - (40 + k * 50)) < 20); if (i >= 0) return `Prendi ${['il caffè', 'il vino', 'la birra', 'il gelato'][i]}`; return null; }
+    for (const s of L.seats) if (s.c && s.c.mood === 0 && Math.abs(x - s.x) < 22 && y > s.y - 30 && y < s.y + 26)
+      return L.held ? `Dai ${['il caffè', 'il vino', 'la birra', 'il gelato'][this.items.indexOf(L.held)]} al cliente` : 'Parla con il cliente';
+    return null;
+  },
+  down(L, x, y) {
+    if (y > 144) { this.items.forEach((it, i) => { if (Math.abs(x - (40 + i * 50)) < 20) { L.held = it; sfx.blip(); } }); return; }
+    for (const s of L.seats) {
+      if (!s.c || s.c.mood !== 0 || Math.abs(x - s.x) > 22 || y < s.y - 30 || y > s.y + 26) continue;
+      if (!L.held) { floater('Prima prendi la consumazione!', s.x, s.y - 36, '#fff', 10); return; }
+      if (L.held === s.c.order) { s.c.mood = 1; hit(Math.round(80 + 80 * s.c.pat), pick(['Grazie!', 'Servito!', 'Bravo!']), s.x, s.y - 14); }
+      else { s.c.mood = -1; mistake(pick(['Ho chiesto un\'altra cosa, cretino!', 'Ma che mi porti?!']), s.x, s.y - 40); }
+      s.c.leave = .7; L.held = null; return;
+    }
+  },
+},
+
+/* 4 — Garagista */
+{
+  name: 'Il garagista', duration: 34, px: 288, verb: 'Fai il pieno',
+  intro: [
+    { who: 'G', text: 'Garage con distributore. Fai il pieno, sorridi, prendi la mancia.' },
+    { choice: [
+      { t: 'La benzina la conosco bene!', then: [{ who: 'P', text: 'La benzina la conosco, Gaetano. In galera la usavamo per smacchiare le divise.' }, { who: 'G', text: 'Non lo dire al padrone.' }] },
+      { t: 'E la mancia la divido con te?', then: [{ who: 'P', text: 'E la mancia la dividiamo a metà?' }, { who: 'G', text: 'Prima guadagnala, la mancia.' }] },
+    ] },
+    { who: 'N', text: 'COME SI GIOCA: tieni premuto sull\'auto per fare il pieno e lascia quando la lancetta è nella zona verde. Se esageri, benzina dappertutto!' },
+  ],
+  outro: [
+    { who: 'N', text: 'Il garage chiude per "odore di benzina persistente". Il proprietario ora si lava i capelli tre volte al giorno.' },
+    { who: 'G', text: 'Mi resta un ultimo contatto, Pasquale. L\'ultimo, eh!' },
+  ],
+  laneX: [48, 128, 208],
+  bg(c) {
+    R(c, 0, 0, BW, SH, '#5b6573'); dither(c, 0, 30, BW, SH - 30, '#535c69');
+    R(c, 0, 0, BW, 22, '#c8302a'); for (let x = 0; x < BW; x += 16) R(c, x, 22, 8, 4, '#c8302a'); R(c, 0, 22, BW, 1, '#8a1a16');
+    for (const x of this.laneX) { R(c, x - 30, 70, 10, 30, '#d8d0c0'); R(c, x - 29, 72, 8, 10, '#203040'); R(c, x - 28, 74, 6, 2, '#5ee07a'); R(c, x - 32, 100, 14, 3, '#9a9aa0'); R(c, x - 20, 76, 4, 2, '#1a1a1a'); R(c, x - 17, 76, 2, 14, '#1a1a1a'); }
+    R(c, 250, 40, 40, 26, '#d8d0c0'); R(c, 252, 42, 36, 22, '#203040');
+  },
+  init(L) { L.lanes = this.laneX.map(x => ({ x, car: null, delay: rnd(.2, 1.2) })); L.filling = null; },
+  update(L, dt, p) {
+    for (const ln of L.lanes) {
+      const cr = ln.car;
+      if (!cr) {
+        ln.delay -= dt;
+        if (ln.delay <= 0) { const w = .14 - p * .05, z0 = rnd(.58, .86 - w); ln.car = { y: -30, st: 'in', ch: pick(['🚗', '🚕', '🚙', '🛻', '🚐']), fuel: rnd(.02, .15), z0, z1: z0 + w, pat: 1, rate: rnd(.32, .42) + p * .28, prate: 1 / (9 - p * 3) }; }
+        continue;
+      }
+      if (cr.st === 'in') { cr.y += dt * 400; if (cr.y >= 104) { cr.y = 104; cr.st = 'wait'; } }
+      else if (cr.st === 'wait') {
+        if (L.filling === ln) {
+          cr.fuel += cr.rate * dt; if (Math.random() < .3) sfx.fill();
+          if (cr.fuel > cr.z1) { L.filling = null; cr.st = 'out'; for (const ch of ['💥', '💧', '💨']) sparks(ln.x, cr.y, ch, 2); mistake('Benzina dappertutto!', ln.x, cr.y - 30); }
+        } else { cr.pat -= cr.prate * dt; if (cr.pat <= 0) { cr.st = 'out'; mistake('Vado da un altro!', ln.x, cr.y - 30); } }
+      } else if (cr.st === 'out') { cr.y += dt * 300; if (cr.y > SH + 30) { ln.car = null; ln.delay = rnd(.3, 1.4) - p * .3; } }
+    }
+  },
+  draw(L, c) {
+    for (const x of [88, 168]) for (let y = -16; y < SH; y += 16) R(c, x - 1, y + Math.round(g.t * 20 % 16) + 28, 2, 8, '#8a909a');
+    for (const ln of L.lanes) {
+      const cr = ln.car; if (!cr) continue;
+      em(c, cr.ch, ln.x, cr.y, 34);
+      if (cr.st === 'wait') {
+        const gx = ln.x + 22, gy = cr.y - 26, gh = 44;
+        R(c, gx - 4, gy - 2, 8, gh + 4, '#0f1a3a');
+        R(c, gx - 3, gy + Math.round(gh * (1 - cr.z1)), 6, Math.round(gh * (cr.z1 - cr.z0)), '#5ee07a');
+        R(c, gx - 1, gy + Math.round(gh * (1 - cr.fuel)), 2, Math.round(gh * cr.fuel), '#ffd84a');
+        R(c, gx - 5, gy + Math.round(gh * (1 - cr.fuel)), 10, 1, '#ffffff');
+        if (L.filling !== ln) pbar(c, ln.x - 16, cr.y + 20, 32, 4, cr.pat, patCol(cr.pat));
+      }
+    }
+  },
+  text(L) {
+    tx('GARAGE · BENZINA · OLIO', 160, 11.5, 7, '#ffffff', { font: PX });
+    tx('SUPER', 270, 49, 9, '#ffd84a'); tx('L. 1.000', 270, 58, 9, '#ffd84a');
+    for (const ln of L.lanes) {
+      const cr = ln.car;
+      if (cr && cr.st === 'wait') {
+        if (L.filling === ln) tx('glu glu glu…', ln.x, cr.y + 23, 10, '#ffd84a');
+      }
+    }
+  },
+  hover(L, x, y) {
+    for (const ln of L.lanes) { const cr = ln.car; if (cr && cr.st === 'wait' && Math.abs(x - ln.x) < 22 && Math.abs(y - cr.y) < 20) return 'Fai il pieno (tieni premuto)'; }
+    return null;
+  },
+  down(L, x, y) {
+    for (const ln of L.lanes) { const cr = ln.car; if (cr && cr.st === 'wait' && Math.abs(x - ln.x) < 24 && Math.abs(y - cr.y) < 22) { L.filling = ln; sfx.blip(); return; } }
+  },
+  up(L) {
+    const ln = L.filling; if (!ln) return; L.filling = null;
+    const cr = ln.car; if (!cr || cr.st !== 'wait') return;
+    if (cr.fuel >= cr.z0) { cr.st = 'out'; hit(200, pick(['Il pieno è fatto!', 'Mancia!', 'Grazie, capo!']), ln.x, cr.y - 26); }
+    else floater('Ancora un po\'…', ln.x, cr.y - 34, '#fff', 10);
+  },
+},
+
+/* 5 — Ditta elettronica */
+{
+  name: 'La ditta elettronica', duration: 36, px: 286, verb: 'Premi il tasto',
+  intro: [
+    { who: 'G', text: 'Ultima occasione, Pasquale. Una ditta modernissima, tutta computer e cervelloni elettronici. Il futuro!' },
+    { choice: [
+      { t: 'Il futuro? Non ho capito il presente!', then: [{ who: 'P', text: 'Il futuro? Gaetano, io ancora non ho capito il presente.' }, { who: 'G', text: 'Non serve capire. Basta premere i tasti giusti.' }] },
+      { t: 'Il computer parla italiano?', then: [{ who: 'P', text: 'Ma il computer parla italiano? Perché io il pugliese lo parlo benissimo.' }, { who: 'G', text: 'Il computer parla solo con i tasti, Pasquale.' }] },
+    ] },
+    { who: 'N', text: 'COME SI GIOCA: premi i tasti verdi che si accendono prima che si spengano. I tasti rossi con il fulmine NON si toccano!' },
+  ],
+  outro: [
+    { who: 'N', text: 'Dopo mezz\'ora con Pasquale, il cervellone elettronico stampa un solo messaggio: "PER FAVORE, SPEGNETEMI".' },
+  ],
+  bg(c) {
+    R(c, 0, 0, BW, SH, '#1d2433'); dither(c, 0, 0, BW, SH, '#222a3b');
+    R(c, 0, 150, BW, SH - 150, '#2a3244'); for (let x = 0; x < BW; x += 20) R(c, x, 150, 1, SH - 150, '#1d2433');
+    for (let i = 0; i < 4; i++) {
+      const x = 6 + i * 62; R(c, x, 4, 56, 40, '#c9ccd3'); R(c, x + 3, 7, 50, 24, '#7d8496'); R(c, x + 54, 4, 2, 40, '#a8acb6');
+    }
+    R(c, 58, 50, 144, 120, '#2e3a55'); R(c, 61, 53, 138, 114, '#26314a'); R(c, 58, 166, 144, 4, '#1a2236');
+  },
+  btnPos: (() => { const a = []; for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) a.push([90 + q * 40, 72 + r * 38]); return a; })(),
+  init(L) { L.btns = this.btnPos.map(([x, y]) => ({ x, y, st: 'off', t: 0, win: 1 })); L.spawn = .5; L.tilt = 0; },
+  update(L, dt, p) {
+    L.spawn -= dt; L.tilt = Math.max(0, L.tilt - dt);
+    if (L.spawn <= 0) {
+      L.spawn = .72 - p * .38;
+      const free = L.btns.filter(bt => bt.st === 'off');
+      if (free.length) { const bt = pick(free); if (Math.random() < .22 + p * .12) { bt.st = 'danger'; bt.win = bt.t = 1.6; } else { bt.st = 'on'; bt.win = bt.t = 1.35 - p * .55; } }
+    }
+    for (const bt of L.btns) { if (bt.st === 'off') continue; bt.t -= dt; if (bt.t <= 0) { if (bt.st === 'on') { L.tilt = .5; mistake('Il computer va in tilt!', bt.x, bt.y - 20); } bt.st = 'off'; } }
+  },
+  draw(L, c) {
+    for (let i = 0; i < 4; i++) {
+      const x = 6 + i * 62;
+      for (const dx of [16, 40]) {
+        circ(c, x + dx, 19, 9, '#2b2f3a'); circ(c, x + dx, 19, 2, '#c9ccd3');
+        const a = g.t * (i % 2 ? 3 : -3);
+        for (let k = 0; k < 3; k++) { const an = a + k * 2.094; R(c, x + dx + Math.round(Math.cos(an) * 5), 19 + Math.round(Math.sin(an) * 5), 2, 2, '#c9ccd3'); }
+      }
+      for (let k = 0; k < 8; k++) R(c, x + 5 + k * 6, 36, 3, 3, ((Math.floor(g.t * 6) + k + i) % 3 === 0) ? '#ffd84a' : ((k + i) % 2 ? '#ff4a3a' : '#5ee07a'));
+    }
+    for (const bt of L.btns) {
+      circ(c, bt.x, bt.y + 2, 15, '#111725');
+      circ(c, bt.x, bt.y, 14, bt.st === 'on' ? '#5ee07a' : bt.st === 'danger' ? '#ff4a3a' : '#4b5570');
+      if (bt.st !== 'off') circ(c, bt.x - 4, bt.y - 5, 3, 'rgba(255,255,255,.6)');
+      if (bt.st === 'on') ring(c, bt.x, bt.y, 17, bt.t / bt.win, '#ffffff');
+      if (bt.st === 'danger') em(c, '⚡', bt.x, bt.y, 14);
+    }
+    em(c, '🤖', 232, 140, 22);
+    if (L.tilt > 0) { c.fillStyle = `rgba(255,60,60,${L.tilt * .5})`; c.fillRect(0, 0, BW, SH); }
+  },
+  text(L) {
+    tx('ELETTRONICA S.p.A.', 230, 60, 9, '#9fb0d9');
+    for (const bt of L.btns) if (bt.st === 'on') tx('PREMI', bt.x, bt.y, 9, '#0f2a18', { shadow: false });
+    if (L.tilt > 0) tx('TILT', 130, 110, 24, '#ffd84a', { font: PX });
+  },
+  hover(L, x, y) {
+    for (const bt of L.btns) if (dist(x, y, bt.x, bt.y) < 15) return bt.st === 'on' ? 'Premi il tasto verde' : bt.st === 'danger' ? 'NON premere il tasto rosso' : 'Guarda il tasto';
+    if (y < 44) return 'Guarda il cervellone elettronico';
+    return null;
+  },
+  down(L, x, y) {
+    for (const bt of L.btns) {
+      if (dist(x, y, bt.x, bt.y) > 16) continue;
+      if (bt.st === 'on') { bt.st = 'off'; hit(80, null, bt.x, bt.y - 6); return; }
+      if (bt.st === 'danger') { bt.st = 'off'; L.tilt = .7; sparks(bt.x, bt.y, '⚡', 6); mistake('CORTOCIRCUITO!', bt.x, bt.y - 20); return; }
+    }
+  },
+},
+];
+for (const D of LEVELS) D._bg = cache(BW, SH, c => D.bg(c));
+
+/* prison exterior (prologue / title / end) */
+const PRISON = cache(BW, SH, c => {
+  ['#0e0a24', '#141034', '#1a1640', '#221c4c', '#2a2256'].forEach((col, i) => R(c, 0, i * 12, BW, 12, col));
+  R(c, 0, 60, BW, 4, '#2a2256');
+  for (let i = 0; i < 40; i++) R(c, (i * 73) % BW, (i * 37) % 56, 1, 1, i % 5 ? '#8a80c0' : '#ffffff');
+  circ(c, 266, 22, 10, '#f4ecc8'); circ(c, 270, 19, 9, '#221c4c');
+  R(c, 0, 52, BW, 102, '#5a5468');
+  for (let y = 52; y < 154; y += 6) for (let x = ((y / 6) % 2) * 6; x < BW; x += 12) { R(c, x, y, 11, 5, '#6a6478'); R(c, x, y + 5, 12, 1, '#4a4458'); }
+  R(c, 0, 48, BW, 5, '#7a748a'); for (let x = 0; x < BW; x += 10) R(c, x, 44, 6, 4, '#7a748a');
+  R(c, 120, 70, 80, 84, '#2a2436'); R(c, 124, 74, 72, 80, '#140f20');
+  for (let x = 128; x < 196; x += 8) R(c, x, 74, 2, 80, '#4a4458');
+  R(c, 116, 62, 88, 10, '#7a748a');
+  R(c, 0, 154, BW, SH - 154, '#3a3446'); dither(c, 0, 154, BW, SH - 154, '#443e52');
+  R(c, 268, 80, 3, 74, '#22202a'); R(c, 262, 76, 15, 6, '#22202a'); R(c, 264, 82, 11, 4, '#ffe08a');
+  c.fillStyle = 'rgba(255,224,138,.12)'; c.beginPath(); c.moveTo(264, 86); c.lineTo(276, 86); c.lineTo(300, 154); c.lineTo(240, 154); c.fill();
+});
+
+/* ================= script runner (dialogue, choices) ================= */
+function run(items, view) {
+  if (view) g.view = view;
+  g.scene = 'talk'; g.queue = items.slice(); next();
+}
+function next() {
+  const it = g.queue.shift();
+  if (!it) { g.item = null; return; }
+  if (it.fn) { g.item = null; it.fn(); return; }
+  g.item = it; g.itemT = 0; if (it.who) sfx.talk();
+}
+function optionRows() {
+  const it = g.item; if (!it || !it.choice) return [];
+  return it.choice.map((o, i) => ({ o, y: 186 + i * 13 }));
+}
+function choose(o) {
+  sfx.blip();
+  if (o.then) g.queue = o.then.concat(g.queue);
+  if (o.act) { g.item = null; o.act(); return; }
+  next();
+}
+
+/* ================= flow ================= */
+const PROLOGUE = [
+  { who: 'N', text: 'Grazie a un\'amnistia, Pasquale Baudaffi esce di galera. Fuori, ad aspettarlo, c\'è il cugino Gaetano.' },
+  { who: 'G', text: 'Pasquale! Cugino mio!' },
+  { who: 'P', text: 'Gaetano! Che bello rivederti! Hai portato qualcosa da mangiare?' },
+  { who: 'G', text: 'Ti ho trovato un lavoro onesto. Anzi, te ne ho trovati parecchi, perché tanto so come va a finire.' },
+  { choice: [
+    { t: 'Sono un uomo nuovo, Gaetano!', then: [{ who: 'P', text: 'Sono un uomo nuovo, Gaetano! Giuro sulla testa di mammà!' }, { who: 'G', text: 'Speriamo. Quello vecchio era un disastro.' }] },
+    { t: 'Un lavoro? Sono appena uscito!', then: [{ who: 'P', text: 'Un lavoro? Ma sono appena uscito!' }, { who: 'G', text: 'Appunto. Così non ci rientri.' }] },
+    { t: 'Quanto si guadagna?', then: [{ who: 'P', text: 'E quanto si guadagna?' }, { who: 'G', text: 'Prima lavori, poi parliamo di soldi.' }] },
+  ] },
+  { who: 'N', text: 'Cinque lavori. Per ognuno, la pazienza di Gaetano vale cinque cuori. Ogni errore ne brucia uno.' },
+  { fn: () => startLevel(0) },
+];
+
+function title() {
+  g.D = null; g.L = null;
+  run([{ choice: [
+    { t: 'Comincia la storia', act: () => { g.score = 0; run(PROLOGUE, { bg: 'prison', cast: { G: 120, P: 196 }, dim: false }); } },
+    { t: 'Salta al primo lavoro', act: () => { g.score = 0; startLevel(0); } },
+  ] }], { bg: 'prison', cast: { P: 160 }, title: 'start' });
+}
+
+function startLevel(i) {
+  const D = LEVELS[i];
+  g.li = i; g.D = D; g.L = {}; D.init.call(D, g.L);
+  g.patience = 5; g.streak = 0; g.time = D.duration; g.floaters = []; g.parts = []; g.bark = null; g.mood = null;
+  g.levelStartScore = g.score;
+  run([...D.intro, { fn: play }], { bg: 'level', cast: { G: 22, P: D.px }, dim: true });
+}
+function play() { g.scene = 'play'; g.item = null; g.view = { bg: 'level', cast: {}, dim: false }; }
+function retry() {
+  const D = g.D; g.L = {}; D.init.call(D, g.L);
+  g.patience = 5; g.streak = 0; g.time = D.duration; g.floaters = []; g.parts = []; g.bark = null; g.mood = null;
+  g.score = g.levelStartScore; play();
+}
+function fail() {
+  g.scene = 'wait'; sfx.lose();
+  const [gl, pl] = pick([
+    ['Pasquale, ma è possibile?! LICENZIATO!', 'Porca miseria, Gaetano, dammi un\'altra possibilità!'],
+    ['Mi fai fare brutta figura con tutti! LICENZIATO!', 'Non è colpa mia, è la sfortuna che mi perseguita!'],
+    ['Ma tu lo fai apposta! LICENZIATO!', 'Uè, uè! Io ci metto tutto l\'impegno!'],
+  ]);
+  setTimeout(() => run([
+    { who: 'G', text: gl, angry: true }, { who: 'P', text: pl },
+    { choice: [{ t: 'Riprova il lavoro', act: retry }, { t: 'Torna al titolo', act: title }] },
+  ], { bg: 'level', cast: { G: 22, P: g.D.px }, dim: true }), 600);
+}
+function levelDone() {
+  g.scene = 'wait'; sfx.win();
+  const bonus = g.patience * 100; g.score += bonus;
+  const last = g.li + 1 >= LEVELS.length;
+  setTimeout(() => run([
+    { who: 'N', text: `Turno finito! Bonus pazienza: ${g.patience} cuori x 100 = +${bonus} punti.` },
+    ...g.D.outro,
+    { fn: () => last ? ending() : startLevel(g.li + 1) },
+  ], { bg: 'level', cast: { G: 22, P: g.D.px }, dim: true }), 400);
+}
+function ending() {
+  const newBest = g.score > best;
+  if (newBest) { best = g.score; try { localStorage.setItem('vac-best', String(best)); } catch (e) {} }
+  const rank = g.score >= 14000 ? 'Genio incompreso' : g.score >= 10000 ? 'Lavoratore modello (quasi)' : g.score >= 6500 ? 'Mezzo cretino' : 'Cretino patentato';
+  g.D = null; g.L = null;
+  run([
+    { who: 'N', text: 'Qualche giorno dopo, davanti al carcere...' },
+    { who: 'G', text: 'Pasquale... cinque lavori, cinque licenziamenti. Vieni avanti...' },
+    { who: 'P', text: '...cretino! Lo so, Gaetano, lo so. Ma domani che lavoro mi trovi?' },
+    { fn: () => run([{ choice: [{ t: 'Gioca ancora', act: title }] }], { bg: 'prison', cast: { G: 120, P: 196 }, title: 'end', rank, newBest }) },
+  ], { bg: 'prison', cast: { G: 120, P: 196 } });
+}
+
+/* ================= input ================= */
+function toBuf(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * BW, (e.clientY - r.top) / r.height * BH]; }
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const [x, y] = toBuf(e); g.px = x; g.py = y;
+  if (g.scene === 'play') { if (y < SH) g.D.down.call(g.D, g.L, x, y); return; }
+  if (g.scene !== 'talk' || !g.item) return;
+  if (g.item.choice) { for (const r of optionRows()) if (y > r.y - 6 && y < r.y + 7) { choose(r.o); return; } return; }
+  if (g.itemT > .2) next();
+});
+cv.addEventListener('pointermove', e => { const [x, y] = toBuf(e); g.px = x; g.py = y; });
+const up = () => { if (g.scene === 'play' && g.D.up) g.D.up.call(g.D, g.L); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerleave', () => { up(); g.px = g.py = -99; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  if (g.scene !== 'talk' || !g.item) return;
+  if (g.item.choice) { const n = parseInt(e.key, 10); if (n >= 1 && n <= g.item.choice.length) choose(g.item.choice[n - 1]); return; }
+  if ((e.key === ' ' || e.key === 'Enter') && g.itemT > .2) { e.preventDefault(); next(); }
+});
+
+/* ================= render ================= */
+const headY = { P: 44, G: 48 };
+function speakerPos(who) { const x = g.view.cast[who]; return x == null ? null : [x, SH - 4 - headY[who] - 3]; }
+
+function frame(now) {
+  const dt = Math.min(.05, (now - (frame.last || now)) / 1000); frame.last = now; g.t += dt;
+  if (g.scene === 'talk' && g.item) g.itemT += dt;
+  if (g.scene === 'play') {
+    g.time -= dt;
+    g.D.update.call(g.D, g.L, dt, clamp(1 - g.time / g.D.duration, 0, 1));
+    if (g.scene === 'play' && g.time <= 0) { g.time = 0; levelDone(); }
+  }
+  if (g.moodT > 0) { g.moodT -= dt; if (g.moodT <= 0) g.mood = null; }
+  if (g.bark) { g.bark.t -= dt; if (g.bark.t <= 0) g.bark = null; }
+
+  /* --- buffer: scene --- */
+  b.clearRect(0, 0, BW, BH);
+  const inLevel = g.view.bg === 'level' && g.D;
+  if (inLevel) { b.drawImage(g.D._bg, 0, 0); g.D.draw.call(g.D, g.L, b); }
+  else b.drawImage(PRISON, 0, 0);
+  if (g.view.dim) dither(b, 0, 0, BW, SH, 'rgba(10,6,24,.55)');
+  const spk = g.scene === 'talk' && g.item && g.item.who;
+  if (g.scene === 'play' || g.scene === 'wait') {
+    if (g.D) drawPasquale(b, g.D.px, SH - 4, { t: g.t, mood: g.mood, talk: !!g.bark, arms: g.mood === 'happy' });
+  } else {
+    const cast = g.view.cast;
+    if (cast.G != null) drawGaetano(b, cast.G, SH - 4, { t: g.t, talk: spk === 'G', mood: g.item && g.item.angry ? 'angry' : null, arms: spk === 'G' && g.item.angry });
+    if (cast.P != null) drawPasquale(b, cast.P, SH - 4, { t: g.t, talk: spk === 'P', walk: g.view.title === 'start', mood: g.view.title === 'end' ? 'happy' : null });
+  }
+  for (const q of g.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 260 * dt; b.globalAlpha = clamp(1 - q.t / .8, 0, 1); em(b, q.ch, q.x, q.y, q.s); }
+  b.globalAlpha = 1; g.parts = g.parts.filter(q => q.t < .8);
+
+  /* --- buffer: panel --- */
+  R(b, 0, SH, BW, BH - SH, '#1a1430'); R(b, 0, SH, BW, 2, '#5a3a8a'); R(b, 0, SH + 2, BW, 1, '#0b0814');
+  if (g.scene === 'play' || g.scene === 'wait') {
+    for (let i = 0; i < 5; i++) heart(b, 8 + i * 9, 194, i < g.patience ? '#ff4a5a' : '#3a2a5a');
+    pbar(b, 8, 206, 304, 5, g.D ? g.time / g.D.duration : 1, g.time < 5 ? '#ff4a3a' : '#ffd84a');
+  }
+
+  /* --- blit + crisp text --- */
+  m.save();
+  if (g.shake > 0) { g.shake -= dt; m.translate(Math.round(rnd(-3, 3) * S * g.shake * 3), Math.round(rnd(-3, 3) * S * g.shake * 3)); }
+  m.imageSmoothingEnabled = false;
+  m.drawImage(buf, 0, 0, cv.width, cv.height);
+  if (inLevel) g.D.text.call(g.D, g.L);
+
+  // title cards
+  if (g.view.title === 'start') {
+    tx('VIENI AVANTI,', 160, 22, 14, '#ffd84a', { font: PX, outline: '#7a1a1a' });
+    tx('CRETINO!', 160, 42, 20, '#ffd84a', { font: PX, outline: '#7a1a1a' });
+    tx('Un\'avventura in cinque lavori', 160, 60, 11, '#c8a0ff');
+    if (best) tx(`Record: ${fmt(best)} punti`, 160, 166, 10, '#ffffff');
+  } else if (g.view.title === 'end') {
+    tx('FINE', 160, 20, 18, '#ffd84a', { font: PX, outline: '#7a1a1a' });
+    tx(`${fmt(g.score)} punti`, 160, 40, 16, '#ffffff');
+    tx(`Titolo: ${g.view.rank}${g.view.newBest ? ' · nuovo record!' : ''}`, 160, 54, 11, '#c8a0ff');
+  }
+
+  // floaters
+  for (const f of g.floaters) { f.t += dt; m.globalAlpha = clamp(1.6 - f.t * 1.4, 0, 1); tx(f.text, clamp(f.x, 40, 280), f.y - f.t * 18, f.size, f.col); }
+  m.globalAlpha = 1; g.floaters = g.floaters.filter(f => f.t < 1.15);
+
+  // Pasquale bark during play
+  if (g.bark && g.D) {
+    m.font = `${Math.round(11 * S)}px ${VT}`; const w = m.measureText(g.bark.text).width / S;
+    tx(g.bark.text, clamp(g.D.px, w / 2 + 4, BW - w / 2 - 4), SH - 56, 11, '#ffd84a');
+  }
+
+  // speech above heads
+  if (g.scene === 'talk' && g.item && (g.item.who === 'P' || g.item.who === 'G')) {
+    const pos = speakerPos(g.item.who);
+    if (pos) {
+      const lines = wrap(g.item.text, 190, 11), col = g.item.who === 'P' ? '#ffd84a' : '#7fe0ff';
+      let w = 0; m.font = `${Math.round(11 * S)}px ${VT}`; for (const l of lines) w = Math.max(w, m.measureText(l).width / S);
+      const cx = clamp(pos[0], w / 2 + 4, BW - w / 2 - 4);
+      lines.forEach((l, i) => tx(l, cx, pos[1] - (lines.length - 1 - i) * 10, 11, col));
+    }
+  }
+
+  // panel text
+  if (g.scene === 'play' || g.scene === 'wait') {
+    tx(`LAVORO ${g.li + 1}/${LEVELS.length} · ${g.D.name.toUpperCase()}`, 8, 185, 11, '#ffd84a', { align: 'left' });
+    tx(`PUNTI ${fmt(g.score)}`, 312, 185, 11, '#ffffff', { align: 'right' });
+    tx('pazienza di Gaetano', 56, 197, 10, '#8a78b0', { align: 'left' });
+    if (g.streak >= 5) tx(`COMBO x${mult()}`, 312, 197, 11, '#ff9a3a', { align: 'right' });
+    const hv = g.px > 0 && g.py < SH && g.scene === 'play' ? (g.D.hover.call(g.D, g.L, g.px, g.py) || g.D.verb) : g.D.verb;
+    tx(hv, 160, 224, 12, '#c8a0ff');
+  } else if (g.scene === 'talk' && g.item) {
+    if (g.item.choice) {
+      optionRows().forEach((r, i) => {
+        const hov = g.py > r.y - 6 && g.py < r.y + 7;
+        tx(`${i + 1}. ${r.o.t}`, 10, r.y, 12, hov ? '#ffffff' : '#c8a0ff', { align: 'left' });
+      });
+    } else if (g.item.who === 'N') {
+      wrap(g.item.text, 300, 11).slice(0, 4).forEach((l, i) => tx(l, 10, 186 + i * 11, 11, '#f4ecff', { align: 'left' }));
+      if (Math.floor(g.t * 2) % 2) tx('▼', 310, 232, 10, '#c8a0ff');
+    } else {
+      tx(g.item.who === 'P' ? 'Pasquale Baudaffi' : 'Gaetano, il cugino', 10, 186, 11, g.item.who === 'P' ? '#ffd84a' : '#7fe0ff', { align: 'left' });
+      tx('clicca per continuare', 310, 232, 10, '#6a5a90', { align: 'right' });
+    }
+  }
+  m.restore();
+  requestAnimationFrame(frame);
+}
+
+/* ================= boot ================= */
+resize();
+const jump = /^#lavoro-([1-5])$/.exec(location.hash);
+if (jump) { g.score = 0; startLevel(+jump[1] - 1); } else title();
+requestAnimationFrame(frame);
+if (document.fonts) document.fonts.ready.then(resize);
+})();
+</script>
+</body>
+</html>
