@@ -162,19 +162,23 @@ const C = {
   shirt: '#efe6cc', tie: '#c03030', pants: '#4e3c2e', shoe: '#1e1410', eye: '#101018', mouth: '#7a2020',
   gSkin: '#f0c098', gHair: '#3a2418', gSuit: '#5c6f86', gSuitD: '#465670', gTie: '#2a4a9a', gPants: '#3a4658', lens: '#bfe2f5',
 };
-// Pasquale: balding, side hair, thick mustache, round belly, brown suit. 20x44, (fx,fy) = feet centre.
+// Pasquale: balding, side hair, clean-shaven, round belly, brown suit (or tuxedo). 20x44, (fx,fy) = feet centre.
 function drawPasquale(c, fx, fy, o = {}) {
   const bob = o.walk ? Math.round(Math.abs(Math.sin(o.t * 10))) : (Math.sin((o.t || 0) * 2) > .7 ? 1 : 0);
   const x = Math.round(fx - 10), y = Math.round(fy - 44 + bob);
   const r = (a, b2, w, h, col) => R(c, x + a, y + b2, w, h, col);
   R(c, fx - 9, fy - 1, 18, 2, 'rgba(0,0,0,.35)');                 // shadow
   r(3, 42 - bob, 6, 2, C.shoe); r(11, 42 - bob, 6, 2, C.shoe);
-  r(5, 30, 4, 12 - bob, C.pants); r(11, 30, 4, 12 - bob, C.pants); r(5, 30, 10, 4, C.pants);
-  r(3, 17, 14, 14, C.suit); r(2, 21, 16, 9, C.suit); r(14, 17, 3, 13, C.suitD); r(15, 21, 3, 9, C.suitD);
-  r(8, 17, 4, 6, C.shirt); r(9, 18, 2, 8, C.tie);
-  r(1, 18, 3, 12, C.suit); r(16, 18, 3, 12, C.suitD);
-  if (o.arms) { r(0, 12, 3, 8, C.suit); r(17, 12, 3, 8, C.suitD); r(0, 9, 3, 3, C.skin); r(17, 9, 3, 3, C.skin); }
-  else { r(1, 30, 3, 3, C.skin); r(16, 30, 3, 3, C.skin); }
+  const su = o.tux ? '#1c1c28' : C.suit, suD = o.tux ? '#0c0c14' : C.suitD, pa = o.tux ? '#14141c' : C.pants;
+  r(5, 30, 4, 12 - bob, pa); r(11, 30, 4, 12 - bob, pa); r(5, 30, 10, 4, pa);
+  r(3, 17, 14, 14, su); r(2, 21, 16, 9, su); r(14, 17, 3, 13, suD); r(15, 21, 3, 9, suD);
+  if (o.tux) { r(7, 17, 6, 9, '#ffffff'); r(8, 17, 4, 1, '#0c0c14'); r(7, 18, 2, 2, '#0c0c14'); r(11, 18, 2, 2, '#0c0c14'); r(9, 21, 2, 1, '#c8c8d0'); r(9, 24, 2, 1, '#c8c8d0'); }
+  else { r(8, 17, 4, 6, C.shirt); r(9, 18, 2, 8, C.tie); }
+  r(1, 18, 3, 12, su);
+  if (o.phone) { r(15, 11, 3, 9, suD); r(15, 8, 3, 3, C.skin); r(16, 4, 3, 10, '#202024'); r(16, 3, 2, 2, '#202024'); r(16, 13, 2, 2, '#202024'); r(1, 30, 3, 3, C.skin); }
+  else r(16, 18, 3, 12, suD);
+  if (o.arms && !o.phone) { r(0, 12, 3, 8, su); r(17, 12, 3, 8, suD); r(0, 9, 3, 3, C.skin); r(17, 9, 3, 3, C.skin); }
+  else if (!o.phone) { r(1, 30, 3, 3, C.skin); r(16, 30, 3, 3, C.skin); }
   r(8, 15, 4, 2, C.skinD);
   r(5, 3, 10, 12, C.skin); r(4, 5, 12, 8, C.skin); r(6, 2, 8, 1, C.skin); r(14, 6, 2, 7, C.skinD);
   r(4, 5, 1, 5, C.hair); r(15, 5, 1, 5, C.hair); r(5, 4, 1, 2, C.hair); r(14, 4, 1, 2, C.hair);
@@ -186,11 +190,11 @@ function drawPasquale(c, fx, fy, o = {}) {
   const blink = Math.sin((o.t || 0) * 1.7) > .97;
   r(7, 7, 1, blink ? 1 : 2, C.eye); r(12, 7, 1, blink ? 1 : 2, C.eye);
   r(9, 8, 2, 3, C.skinD);
-  r(6, 11, 8, 2, C.hair); r(5, 12, 2, 1, C.hair); r(13, 12, 2, 1, C.hair);
+  r(7, 14, 6, 1, C.skinD);                                        // chin
   const open = o.talk && Math.floor((o.t || 0) * 9) % 2 === 0;
-  if (o.mood === 'happy') { r(7, 13, 6, 1, C.mouth); r(6, 12, 1, 1, C.mouth); r(13, 12, 1, 1, C.mouth); }
-  else if (o.mood === 'sad') r(8, 13, 4, open ? 2 : 1, C.mouth), r(7, 14, 1, 1, C.mouth), r(12, 14, 1, 1, C.mouth);
-  else r(8, 13, 4, open ? 2 : 1, C.mouth);
+  if (o.mood === 'happy') { r(7, 12, 6, 1, C.mouth); r(6, 11, 1, 1, C.mouth); r(13, 11, 1, 1, C.mouth); }
+  else if (o.mood === 'sad') r(8, 12, 4, open ? 2 : 1, C.mouth), r(7, 13, 1, 1, C.mouth), r(12, 13, 1, 1, C.mouth);
+  else r(8, 12, 4, open ? 2 : 1, C.mouth);
 }
 // Gaetano: taller, curly hair, glasses, grey suit. 20x48.
 function drawGaetano(c, fx, fy, o = {}) {
@@ -658,6 +662,98 @@ const PRISON = cache(BW, SH, c => {
   c.fillStyle = 'rgba(255,224,138,.12)'; c.beginPath(); c.moveTo(264, 86); c.lineTo(276, 86); c.lineTo(300, 154); c.lineTo(240, 154); c.fill();
 });
 
+/* generic extras: guard, old prisoner, families. 16 wide, o.h tall. */
+function drawPerson(c, fx, fy, o = {}) {
+  const h = o.h || 42, t = o.t || 0;
+  const bob = o.walk ? Math.round(Math.abs(Math.sin(t * 10 + (o.ph || 0)))) : 0;
+  const x = Math.round(fx - 8), y = Math.round(fy - h + bob);
+  const r = (a, b2, w, hh, col) => R(c, x + a, y + b2, w, hh, col);
+  const skin = o.skin || '#e8b088', top = o.top || '#806040', topD = o.topD || '#604830', pants = o.pants || '#404858', tl = h - 27;
+  R(c, fx - 7, fy - 1, 14, 2, 'rgba(0,0,0,.3)');
+  if (o.skirt) { r(4, h - 12, 3, 10 - bob, skin); r(9, h - 12, 3, 10 - bob, skin); }
+  else { r(4, h - 12, 3, 10 - bob, pants); r(9, h - 12, 3, 10 - bob, pants); }
+  r(3, h - 2 - bob, 4, 2, '#1e1410'); r(9, h - 2 - bob, 4, 2, '#1e1410');
+  r(3, 15, 10, tl, top); r(11, 15, 2, tl, topD);
+  if (o.skirt) r(2, h - 14, 12, 6, pants);
+  if (o.stripes) for (let k = 16; k < h - 2; k += 3) { r(3, k, 10, 1, '#d8dce4'); }
+  r(1, 16, 2, tl - 2, top); r(13, 16, 2, tl - 2, topD);
+  if (o.hug) { r(1, 13, 2, 4, top); r(13, 13, 2, 4, topD); r(1, 11, 2, 2, skin); r(13, 11, 2, 2, skin); }
+  else { r(1, 14 + tl - 2, 2, 2, skin); r(13, 14 + tl - 2, 2, 2, skin); }
+  r(6, 13, 4, 2, skin);
+  r(4, 2, 8, 11, skin); r(10, 3, 2, 9, 'rgba(0,0,0,.12)');
+  const hair = o.hair || '#3a2418';
+  if (o.style === 'long') { r(3, 1, 10, 3, hair); r(3, 4, 2, 10, hair); r(11, 4, 2, 10, hair); }
+  else if (o.style === 'bun') { r(4, 1, 8, 3, hair); r(6, -1, 4, 2, hair); r(4, 4, 1, 3, hair); r(11, 4, 1, 3, hair); }
+  else if (o.style === 'cap') { r(3, 0, 10, 3, o.cap || '#26345e'); r(2, 3, 12, 1, '#10182e'); r(7, 1, 2, 1, '#ffd84a'); }
+  else if (o.style === 'oldbald') { r(3, 4, 1, 4, hair); r(12, 4, 1, 4, hair); r(5, 1, 6, 1, skin); }
+  else { r(4, 1, 8, 3, hair); r(4, 4, 1, 3, hair); r(11, 4, 1, 3, hair); }
+  r(5, 5, 2, 1, hair === '#e8e8e8' ? '#c8c8c8' : hair); r(9, 5, 2, 1, hair === '#e8e8e8' ? '#c8c8c8' : hair);
+  r(6, 6, 1, 1, '#101018'); r(9, 6, 1, 1, '#101018');
+  r(7, 7, 2, 2, 'rgba(0,0,0,.15)');
+  const open = o.talk && Math.floor(t * 9) % 2 === 0;
+  if (o.beard) { r(4, 8, 8, 5, '#ececec'); r(5, 13, 6, 7, '#ececec'); r(6, 20, 4, 4, '#ececec'); r(7, 24, 2, 2, '#ececec'); r(6, 10, 4, open ? 2 : 1, '#7a2020'); }
+  else r(6, 10, 4, open ? 2 : 1, '#7a2020');
+  if (o.tool) { r(13, 14 + tl - 6, 1, 8, '#8a8a90'); r(12, 14 + tl - 7, 3, 2, '#b0b0b8'); }
+}
+const GUARD = { h: 44, top: '#2c3c6c', topD: '#1e2a50', pants: '#1e2a50', style: 'cap', hair: '#2a1c18' };
+const OLDMAN = { h: 40, top: '#6a7080', topD: '#545a68', pants: '#6a7080', stripes: true, style: 'oldbald', hair: '#e8e8e8', beard: true, skin: '#e0b090', tool: true };
+
+/* daytime prison exterior */
+const PRISON_DAY = cache(BW, SH, c => {
+  ['#5aa0e8', '#68aaec', '#78b6ee', '#8ac2f0', '#9ecef2'].forEach((col, i) => R(c, 0, i * 12, BW, 12, col));
+  R(c, 0, 60, BW, 4, '#9ecef2');
+  circ(c, 40, 20, 9, '#fff4b0'); circ(c, 40, 20, 7, '#ffe680');
+  for (const [cx, cy] of [[110, 14], [230, 24]]) { circ(c, cx, cy, 6, '#ffffff'); circ(c, cx + 8, cy - 2, 7, '#ffffff'); circ(c, cx + 16, cy, 5, '#ffffff'); }
+  R(c, 0, 52, BW, 102, '#a49aa8');
+  for (let y = 52; y < 154; y += 6) for (let x = ((y / 6) % 2) * 6; x < BW; x += 12) { R(c, x, y, 11, 5, '#b4aab8'); R(c, x, y + 5, 12, 1, '#8a8090'); }
+  R(c, 0, 48, BW, 5, '#c4bac8'); for (let x = 0; x < BW; x += 10) R(c, x, 44, 6, 4, '#c4bac8');
+  R(c, 120, 70, 80, 84, '#5a5060'); R(c, 124, 74, 72, 80, '#2a2430');
+  for (let x = 126; x < 140; x += 6) R(c, x, 74, 2, 80, '#7a7088'); for (let x = 184; x < 196; x += 6) R(c, x, 74, 2, 80, '#7a7088');
+  R(c, 116, 62, 88, 10, '#c4bac8');
+  R(c, 0, 154, BW, SH - 154, '#9a9080'); dither(c, 0, 154, BW, SH - 154, '#a8a090');
+  R(c, 86, 120, 18, 26, '#3a6a3a'); R(c, 84, 118, 22, 3, '#2a5a2a'); R(c, 88, 124, 14, 4, '#ffffff');
+});
+
+/* the prison toilet Pasquale calls his "camerino" */
+const PHONE_BG = cache(BW, SH, c => {
+  R(c, 0, 0, BW, SH, '#a8bca0');
+  for (let y = 0; y < 140; y += 8) R(c, 0, y, BW, 1, '#8aa086');
+  for (let x = 0; x < BW; x += 8) R(c, x, 0, 1, 140, '#8aa086');
+  dither(c, 20, 30, 30, 50, 'rgba(120,90,40,.35)'); dither(c, 250, 90, 40, 40, 'rgba(120,90,40,.3)'); dither(c, 100, 0, 60, 14, 'rgba(60,50,30,.3)');
+  R(c, 0, 140, BW, SH - 140, '#6a7068'); for (let x = 0; x < BW; x += 12) R(c, x, 140, 1, SH - 140, '#585e56'); R(c, 0, 156, BW, 1, '#585e56');
+  // toilet
+  R(c, 52, 104, 24, 20, '#e8e8e0'); R(c, 54, 106, 20, 4, '#ffffff'); R(c, 44, 124, 40, 8, '#f0f0e8'); R(c, 48, 132, 32, 4, '#d8d8d0'); R(c, 54, 136, 20, 18, '#e0e0d8'); R(c, 46, 122, 36, 2, '#c8c8c0');
+  R(c, 63, 92, 2, 12, '#8a8a90'); R(c, 56, 90, 16, 3, '#8a8a90');
+  // hanging bulb
+  R(c, 160, 0, 1, 18, '#222'); circ(c, 160, 21, 3, '#fff2a0');
+  // payphone
+  R(c, 172, 70, 22, 34, '#6a6a72'); R(c, 174, 72, 18, 12, '#2a2a32'); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) R(c, 176 + i * 5, 88 + j * 4, 3, 2, '#c8c8d0');
+  R(c, 168, 74, 4, 16, '#3a3a42');
+  // taped paper sign
+  R(c, 222, 26, 68, 26, '#f4eed8'); R(c, 220, 25, 8, 3, 'rgba(255,255,255,.6)'); R(c, 284, 25, 8, 3, 'rgba(255,255,255,.6)');
+  // roll of paper
+  R(c, 92, 100, 8, 8, '#f4f4f0'); R(c, 95, 103, 2, 2, '#b0b0a8');
+});
+
+/* the cell with the hole */
+const CELL_BG = cache(BW, SH, c => {
+  R(c, 0, 0, BW, SH, '#6a6470');
+  for (let y = 0; y < 150; y += 10) for (let x = ((y / 10) % 2) * 10; x < BW; x += 20) { R(c, x, y, 19, 9, '#767080'); R(c, x, y + 9, 20, 1, '#524c58'); }
+  R(c, 150, 20, 40, 26, '#9ecef2'); for (let x = 154; x < 190; x += 8) R(c, x, 20, 3, 26, '#2a2430'); R(c, 148, 18, 44, 2, '#3a3440'); R(c, 148, 46, 44, 2, '#3a3440');
+  for (let k = 0; k < 4; k++) R(c, 240 + k * 4, 60, 1, 10, '#3a3440'); R(c, 238, 65, 16, 1, '#3a3440');
+  for (let k = 0; k < 4; k++) R(c, 262 + k * 4, 60, 1, 10, '#3a3440');
+  R(c, 0, 150, BW, SH - 150, '#4a4450'); dither(c, 0, 150, BW, SH - 150, '#544e5a');
+  // cell door bars on the left
+  R(c, 0, 20, 60, 4, '#2a2430'); for (let x = 4; x < 60; x += 10) R(c, x, 24, 3, 130, '#2a2430');
+  // cot
+  R(c, 240, 118, 76, 8, '#8a6a4a'); R(c, 242, 112, 72, 6, '#c8c0b0'); R(c, 244, 108, 16, 5, '#e8e0d0'); R(c, 242, 126, 3, 26, '#5a4a3a'); R(c, 311, 126, 3, 26, '#5a4a3a');
+  // the hole and its rubble
+  for (let dy = 0; dy < 26; dy++) { const w = Math.round(Math.sqrt(1 - Math.pow((dy - 26) / 26, 2)) * 13); R(c, 196 - w, 126 + dy, w * 2, 1, '#0e0a12'); }
+  for (const [rx, ry] of [[176, 148], [182, 146], [214, 148], [220, 147], [188, 150], [208, 150]]) R(c, rx, ry, 4, 3, '#8a8090');
+  R(c, 100, 144, 10, 8, '#5a5a60'); R(c, 100, 142, 10, 2, '#7a7a80');
+});
+const BGS = { prison: PRISON, day: PRISON_DAY, phone: PHONE_BG, cell: CELL_BG };
+
 /* ================= script runner (dialogue, choices) ================= */
 function run(items, view) {
   if (view) g.view = view;
@@ -681,8 +777,55 @@ function choose(o) {
 }
 
 /* ================= flow ================= */
+const PHONE_CALL = [
+  { who: 'N', text: 'In carcere. Il detenuto Pasquale Baudaffi si è messo lo smoking ed è al telefono, nel suo "camerino".' },
+  { who: 'P', text: 'Come? Bo Derek e Marlon Brando non vengono più? Perché?' },
+  { who: 'P', text: 'Bo Derek è andata nella giungla con Tarzan. E Marlon Brando?' },
+  { who: 'P', text: 'È ingrassato così tanto che non entra più nel Jumbo Jet!' },
+  { who: 'P', text: 'Non è carino! Lo dica al signor Brando, signora!' },
+  { who: 'P', text: 'E il signor Travolta? Ogni sabato sera si ubriaca e poi gli viene la febbre! Lasci perdere.' },
+  { who: 'P', text: 'Go to die kill!!!' },
+  { who: 'P', text: 'Andate a morire ammazzati!' },
+  { who: 'P', text: 'Abbiamo speso 87 milioni per allestire quei camerini hollywoodiani...' },
+  { who: 'P', text: '...e mi hanno rinchiuso in questo cesso disgustoso che sembra un bagno!' },
+  { who: 'P', text: 'Per fortuna c\'è Luciano Salce! Vedrete. Ha capito le mie origini, la mia cultura...' },
+  { who: 'P', text: '...la mia intelligenza!' },
+  { fn: () => run(EXIT_SCENE, { bg: 'day', cast: { GU: 108 }, extras: makeExtras() }) },
+];
+const EXIT_SCENE = [
+  { who: 'N', text: 'Il giorno dell\'amnistia. I detenuti escono uno dopo l\'altro e corrono ad abbracciare i loro familiari.' },
+  { who: 'GU', text: 'Baudaffi Pasquale! Baudaffi Pasquale, fuori! Amnistia!' },
+  { who: 'GU', text: 'Baudaffi?! ...Ma dov\'è finito quello?' },
+  { fn: () => run(CELL_SCENE, { bg: 'cell', cast: { GU: 34, P: 150, V: 226 }, pOpts: { tux: true } }) },
+];
+const CELL_SCENE = [
+  { who: 'N', text: 'Intanto, in cella...' },
+  { who: 'V', text: 'Scava, Pasquà, scava! Ancora un metro e siamo fuori!' },
+  { who: 'GU', text: 'Baudaffi! Che state combinando voi due con quel buco?!' },
+  { who: 'P', text: 'Guardie, io non c\'entro!' },
+  { who: 'GU', text: 'Dicono tutti così.' },
+  { who: 'P', text: 'No, no... non ci entro proprio, nel buco!' },
+  { who: 'GU', text: 'Ma quale buco, Baudaffi! Sei libero: amnistia! Fuori!' },
+  { who: 'V', text: 'E io?' },
+  { who: 'GU', text: 'Tu scava. Scava.' },
+  { fn: () => run(PROLOGUE, { bg: 'day', cast: { G: 120, P: 196 }, pOpts: { tux: true } }) },
+];
+function makeExtras() {
+  const looks = [
+    { top: '#c84848', topD: '#a03030', pants: '#4a4a6a', skirt: true, style: 'long', hair: '#5a3a20' },
+    { top: '#4a8a4a', topD: '#356a35', pants: '#3a3a4a', style: 'short', hair: '#2a1a10' },
+    { top: '#d8a040', topD: '#b08030', pants: '#6a3a6a', skirt: true, style: 'bun', hair: '#8a8a8a', h: 38 },
+    { top: '#4a6ac8', topD: '#3a52a0', pants: '#3a3a4a', style: 'short', hair: '#6a4a20', h: 32 },
+    { top: '#8a5aa8', topD: '#6a4488', pants: '#4a4a5a', skirt: true, style: 'long', hair: '#1a1010' },
+  ];
+  const inm = { top: '#6a7080', topD: '#545a68', pants: '#6a7080', stripes: true, style: 'short' };
+  const fam = [[26, 0], [46, 2], [244, 1], [266, 3], [294, 4]];
+  const ex = fam.map(([x, li]) => ({ x, tx: x, st: 'stand', look: looks[li], delay: 0 }));
+  [[62, 0], [230, 1], [280, 2]].forEach(([tx2, k], i) => ex.push({ x: 160, tx: tx2, st: 'wait', delay: 0.6 + i * 1.6, look: { ...inm, hair: ['#2a1a10', '#5a3a20', '#8a8a8a'][k] }, ph: i }));
+  return ex;
+}
 const PROLOGUE = [
-  { who: 'N', text: 'Grazie a un\'amnistia, Pasquale Baudaffi esce di galera. Fuori, ad aspettarlo, c\'è il cugino Gaetano.' },
+  { who: 'N', text: 'Finalmente libero, Pasquale Baudaffi esce di galera. Fuori, ad aspettarlo, c\'è il cugino Gaetano.' },
   { who: 'G', text: 'Pasquale! Cugino mio!' },
   { who: 'P', text: 'Gaetano! Che bello rivederti! Hai portato qualcosa da mangiare?' },
   { who: 'G', text: 'Ti ho trovato un lavoro onesto. Anzi, te ne ho trovati parecchi, perché tanto so come va a finire.' },
@@ -698,7 +841,7 @@ const PROLOGUE = [
 function title() {
   g.D = null; g.L = null;
   run([{ choice: [
-    { t: 'Comincia la storia', act: () => { g.score = 0; run(PROLOGUE, { bg: 'prison', cast: { G: 120, P: 196 }, dim: false }); } },
+    { t: 'Comincia la storia', act: () => { g.score = 0; run(PHONE_CALL, { bg: 'phone', cast: { P: 150 }, pOpts: { tux: true, phone: true } }); } },
     { t: 'Salta al primo lavoro', act: () => { g.score = 0; startLevel(0); } },
   ] }], { bg: 'prison', cast: { P: 160 }, title: 'start' });
 }
@@ -773,7 +916,9 @@ window.addEventListener('keydown', e => {
 });
 
 /* ================= render ================= */
-const headY = { P: 44, G: 48 };
+const headY = { P: 44, G: 48, GU: 44, V: 40 };
+const NAMES = { P: 'Pasquale Baudaffi', G: 'Gaetano, il cugino', GU: 'La guardia', V: 'Il vecchio detenuto' };
+const COLS = { P: '#ffd84a', G: '#7fe0ff', GU: '#ff9a5a', V: '#9af09a' };
 function speakerPos(who) { const x = g.view.cast[who]; return x == null ? null : [x, SH - 4 - headY[who] - 3]; }
 
 function frame(now) {
@@ -791,15 +936,27 @@ function frame(now) {
   b.clearRect(0, 0, BW, BH);
   const inLevel = g.view.bg === 'level' && g.D;
   if (inLevel) { b.drawImage(g.D._bg, 0, 0); g.D.draw.call(g.D, g.L, b); }
-  else b.drawImage(PRISON, 0, 0);
+  else b.drawImage(BGS[g.view.bg] || PRISON, 0, 0);
   if (g.view.dim) dither(b, 0, 0, BW, SH, 'rgba(10,6,24,.55)');
   const spk = g.scene === 'talk' && g.item && g.item.who;
   if (g.scene === 'play' || g.scene === 'wait') {
     if (g.D) drawPasquale(b, g.D.px, SH - 4, { t: g.t, mood: g.mood, talk: !!g.bark, arms: g.mood === 'happy' });
   } else {
     const cast = g.view.cast;
+    if (g.view.extras) for (const e of g.view.extras) {
+      if (e.st === 'wait') { e.delay -= dt; if (e.delay <= 0) e.st = 'walk'; else continue; }
+      if (e.st === 'walk') { const d = e.tx - e.x; e.x += Math.sign(d) * Math.min(Math.abs(d), 34 * dt); if (Math.abs(d) < 1) e.st = 'hug'; }
+      drawPerson(b, e.x, SH - 4 - (e.st === 'stand' || e.st === 'hug' ? 0 : 2), { ...e.look, t: g.t, ph: e.ph, walk: e.st === 'walk', hug: e.st === 'hug' });
+      if (e.st === 'hug') em(b, '❤️', e.x + (e.tx < 160 ? -10 : 10), SH - 52 + Math.round(Math.sin(g.t * 4) * 2), 9);
+    }
+    if (cast.GU != null) drawPerson(b, cast.GU, SH - 4, { ...GUARD, t: g.t, talk: spk === 'GU' });
+    if (cast.V != null) drawPerson(b, cast.V, SH - 4, { ...OLDMAN, t: g.t, talk: spk === 'V' });
     if (cast.G != null) drawGaetano(b, cast.G, SH - 4, { t: g.t, talk: spk === 'G', mood: g.item && g.item.angry ? 'angry' : null, arms: spk === 'G' && g.item.angry });
-    if (cast.P != null) drawPasquale(b, cast.P, SH - 4, { t: g.t, talk: spk === 'P', walk: g.view.title === 'start', mood: g.view.title === 'end' ? 'happy' : null });
+    if (cast.P != null) drawPasquale(b, cast.P, SH - 4, { ...(g.view.pOpts || {}), t: g.t, talk: spk === 'P', walk: g.view.title === 'start', mood: g.view.title === 'end' ? 'happy' : null });
+  }
+  if (g.view.bg === 'phone' && g.view.cast.P != null && g.scene === 'talk') {
+    const x0 = g.view.cast.P + 8, y0 = SH - 4 - 44 + 15, x1 = 169, y1 = 88;
+    for (let k = 0; k <= 24; k++) { const f = k / 24; R(b, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f + Math.sin(f * Math.PI) * 10 + (k % 2), 1, 1, '#202024'); }
   }
   for (const q of g.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 260 * dt; b.globalAlpha = clamp(1 - q.t / .8, 0, 1); em(b, q.ch, q.x, q.y, q.s); }
   b.globalAlpha = 1; g.parts = g.parts.filter(q => q.t < .8);
@@ -817,6 +974,7 @@ function frame(now) {
   m.imageSmoothingEnabled = false;
   m.drawImage(buf, 0, 0, cv.width, cv.height);
   if (inLevel) g.D.text.call(g.D, g.L);
+  if (g.view.bg === 'phone') { tx('★ CAMERINO ★', 256, 34, 10, '#7a1a40', { shadow: false }); tx('P. Baudaffi', 256, 44, 9, '#3a3a6a', { shadow: false }); }
 
   // title cards
   if (g.view.title === 'start') {
@@ -841,10 +999,10 @@ function frame(now) {
   }
 
   // speech above heads
-  if (g.scene === 'talk' && g.item && (g.item.who === 'P' || g.item.who === 'G')) {
+  if (g.scene === 'talk' && g.item && g.item.who && g.item.who !== 'N') {
     const pos = speakerPos(g.item.who);
     if (pos) {
-      const lines = wrap(g.item.text, 190, 11), col = g.item.who === 'P' ? '#ffd84a' : '#7fe0ff';
+      const lines = wrap(g.item.text, 190, 11), col = COLS[g.item.who];
       let w = 0; m.font = `${Math.round(11 * S)}px ${VT}`; for (const l of lines) w = Math.max(w, m.measureText(l).width / S);
       const cx = clamp(pos[0], w / 2 + 4, BW - w / 2 - 4);
       lines.forEach((l, i) => tx(l, cx, pos[1] - (lines.length - 1 - i) * 10, 11, col));
@@ -869,7 +1027,7 @@ function frame(now) {
       wrap(g.item.text, 300, 11).slice(0, 4).forEach((l, i) => tx(l, 10, 186 + i * 11, 11, '#f4ecff', { align: 'left' }));
       if (Math.floor(g.t * 2) % 2) tx('▼', 310, 232, 10, '#c8a0ff');
     } else {
-      tx(g.item.who === 'P' ? 'Pasquale Baudaffi' : 'Gaetano, il cugino', 10, 186, 11, g.item.who === 'P' ? '#ffd84a' : '#7fe0ff', { align: 'left' });
+      tx(NAMES[g.item.who], 10, 186, 11, COLS[g.item.who], { align: 'left' });
       tx('clicca per continuare', 310, 232, 10, '#6a5a90', { align: 'right' });
     }
   }
