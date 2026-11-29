@@ -17,3 +17,9 @@ Ogni errore toglie un cuore alla pazienza di Gaetano (5 per lavoro). Le serie di
 
 Apri `index.html` in un browser. Funziona con mouse e touch.
 Per saltare a un lavoro: `index.html#lavoro-3`.
+
+## GitHub Pages
+
+Il workflow `.github/workflows/pages.yml` pubblica il gioco su GitHub Pages a ogni push su `main`.
+Una tantum: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+Indirizzo: https://marcomaggiotti.github.io/vieni_avanti_cretino_game/
