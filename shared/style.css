@@ -1,0 +1,36 @@
+/* Shared page style for every chapter: one 4:3 pixel screen (320x240 upscaled) on a dark CRT ground. */
+:root {
+  --void: #0b0814;
+  --panel: #1a1430;
+  --edge: #3a2a5a;
+  --lilac: #c8a0ff;
+  --sun: #ffd84a;
+  --paper: #f4ecff;
+  --muted: #8a78b0;
+  --pixel: "Press Start 2P", "Courier New", monospace;
+  --vt: "VT323", "Courier New", monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--void); color: var(--paper); font-family: var(--vt);
+  overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+}
+[hidden] { display: none !important; }
+#app {
+  height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+#stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+canvas {
+  display: block; image-rendering: pixelated; image-rendering: crisp-edges;
+  touch-action: none; cursor: crosshair; background: #000;
+  box-shadow: 0 0 0 2px var(--edge), 0 0 0 6px #120c22, 0 20px 60px rgba(0,0,0,.7);
+}
+#bar { width: 100%; max-width: 960px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 17px; color: var(--muted); }
+#bar a { color: var(--lilac); }
+#bar p { margin: 0; min-width: 0; }
+.pxbtn { font-family: var(--pixel); font-size: 10px; background: var(--panel); color: var(--lilac); border: 2px solid var(--edge); padding: 8px 10px; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.pxbtn:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }

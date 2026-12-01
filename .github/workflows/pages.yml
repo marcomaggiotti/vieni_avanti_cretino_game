@@ -25,7 +25,7 @@ jobs:
       - name: Prepare site
         run: |
           mkdir _site
-          cp index.html .nojekyll _site/
+          cp -r index.html .nojekyll shared prologo games finale _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
