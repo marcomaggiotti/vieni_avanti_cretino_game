@@ -106,5 +106,5 @@ const DEF = {
   },
   text() { VAC.tx('RISERVA', 249, 18, 6, '#ffe9b0', { font: VAC.PX }); VAC.tx('vietato cacciare', 249, 25, 8, '#ffe9b0'); },
 };
-VAC.startGame(DEF, { next: '../03-cameriere-bar/', nextLabel: 'Prossimo lavoro: il cameriere al bar', home: '../../' });
+VAC.startGame(DEF, { next: '../03-cameriere-bar/index.html', nextLabel: 'Prossimo lavoro: il cameriere al bar', home: '../../index.html' });
 })();

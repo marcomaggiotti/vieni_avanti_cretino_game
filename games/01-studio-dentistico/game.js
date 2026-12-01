@@ -173,5 +173,5 @@ const DEF = {
   },
 };
 
-VAC.startGame(DEF, { next: '../02-guardacaccia/', nextLabel: 'Prossimo lavoro: il guardacaccia', home: '../../' });
+VAC.startGame(DEF, { next: '../02-guardacaccia/index.html', nextLabel: 'Prossimo lavoro: il guardacaccia', home: '../../index.html' });
 })();

@@ -81,5 +81,5 @@ const DEF = {
     if (L.tilt > 0) VAC.tx('TILT', 130, 110, 24, '#ffd84a', { font: VAC.PX });
   },
 };
-VAC.startGame(DEF, { next: '../../finale/', nextLabel: 'Vai al finale', home: '../../' });
+VAC.startGame(DEF, { next: '../../finale/index.html', nextLabel: 'Vai al finale', home: '../../index.html' });
 })();

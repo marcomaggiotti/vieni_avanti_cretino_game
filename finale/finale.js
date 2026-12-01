@@ -28,7 +28,7 @@ VAC.startStory([
   { who: 'N', text: 'Qualche giorno dopo, davanti al carcere...' },
   { who: 'G', text: 'Pasquale... cinque lavori, cinque licenziamenti. Vieni avanti...' },
   { who: 'P', text: '...cretino! Lo so, Gaetano, lo so. Ma domani che lavoro mi trovi?' },
-  { fn: () => VAC.run([{ choice: [{ t: 'Ricomincia dal prologo', href: '../prologo/' }, { t: 'Torna al menu', href: '../' }] }], {
+  { fn: () => VAC.run([{ choice: [{ t: 'Ricomincia dal prologo', href: '../prologo/index.html' }, { t: 'Torna al menu', href: '../index.html' }] }], {
     ...view, actors: { G: { x: 120 }, P: { x: 196, mood: 'happy', opts: { outfit: 'turtle' } } },
     overlay() {
       VAC.tx('FINE', 160, 20, 18, '#ffd84a', { font: VAC.PX, outline: '#7a1a1a' });

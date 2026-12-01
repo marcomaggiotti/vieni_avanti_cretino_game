@@ -98,5 +98,5 @@ const DEF = {
     if (L) for (const ln of L.lanes) if (L.filling === ln && ln.car) VAC.tx('glu glu glu…', ln.x, ln.car.y + 23, 10, '#ffd84a');
   },
 };
-VAC.startGame(DEF, { next: '../05-ditta-elettronica/', nextLabel: 'Prossimo lavoro: la ditta elettronica', home: '../../' });
+VAC.startGame(DEF, { next: '../05-ditta-elettronica/index.html', nextLabel: 'Prossimo lavoro: la ditta elettronica', home: '../../index.html' });
 })();

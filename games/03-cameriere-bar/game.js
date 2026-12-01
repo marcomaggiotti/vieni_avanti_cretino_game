@@ -101,5 +101,5 @@ const DEF = {
   },
   text() { VAC.tx('BAR DELLO SPORT', 160, 44.5, 7, '#ffd84a', { font: VAC.PX }); },
 };
-VAC.startGame(DEF, { next: '../04-garagista/', nextLabel: 'Prossimo lavoro: il garagista', home: '../../' });
+VAC.startGame(DEF, { next: '../04-garagista/index.html', nextLabel: 'Prossimo lavoro: il garagista', home: '../../index.html' });
 })();
