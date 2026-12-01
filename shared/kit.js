@@ -156,30 +156,31 @@ function gameView(G, extra) {
   return Object.assign({
     bg: c => { c.drawImage(def._bg, 0, 0); def.draw(G.L, c, G.api); },
     text: () => def.text && def.text(G.L),
-    actors: { G: { x: def.gx != null ? def.gx : 22 }, P: { x: def.px, opts: def.pOpts } }, dim: true,
+    actors: def.talkActors ? def.talkActors(G) : { G: { x: def.gx != null ? def.gx : 22 }, P: { x: def.px, opts: def.pOpts } }, dim: true,
   }, extra || {});
 }
 function resetGame(G) {
   G.L = {}; G.def.init(G.L);
-  G.patience = 5; G.streak = 0; G.time = G.def.duration; G.mood = null; G.moodT = 0; G.bark = null;
+  G.patience = G.def.lives || 5; G.streak = 0; G.time = G.def.duration; G.mood = null; G.moodT = 0; G.bark = null;
   K.floaters = []; K.parts = [];
 }
 function play(G) { K.mode = 'play'; K.item = null; emit(G, 'start', {}); }
 function fail(G) {
   K.mode = 'wait'; sfx.lose(); emit(G, 'fail', { score: G.score });
+  const custom = G.def.failLines ? G.def.failLines(G) : null;
   const [gl, pl] = pick([
     ['Pasquale, ma è possibile?! LICENZIATO!', 'Porca miseria, Gaetano, dammi un\'altra possibilità!'],
     ['Mi fai fare brutta figura con tutti! LICENZIATO!', 'Non è colpa mia, è la sfortuna che mi perseguita!'],
     ['Ma tu lo fai apposta! LICENZIATO!', 'Uè, uè! Io ci metto tutto l\'impegno!'],
   ]);
   setTimeout(() => run([
-    { who: 'G', text: gl, angry: true }, { who: 'P', text: pl },
-    { choice: [{ t: 'Riprova il lavoro', act: () => { G.score = 0; resetGame(G); play(G); } }, { t: 'Torna al menu', href: G.links.home }] },
+    ...(custom || [{ who: 'G', text: gl, angry: true }, { who: 'P', text: pl }]),
+    { choice: [{ t: G.def.retryLabel || 'Riprova il lavoro', act: () => { G.score = 0; resetGame(G); play(G); } }, { t: 'Torna al menu', href: G.links.home }] },
   ], gameView(G)), 600);
 }
 function done(G) {
   K.mode = 'wait'; sfx.win();
-  const bonus = G.patience * 100; G.score += bonus;
+  const bonus = G.patience * 100 + (G.def.timeBonus ? Math.round(G.time) * G.def.timeBonus : 0); G.score += bonus;
   const best = +VAC.load('vac-best-' + G.def.id, 0);
   VAC.save('vac-last-' + G.def.id, G.score);
   if (G.score > best) VAC.save('vac-best-' + G.def.id, G.score);
@@ -189,7 +190,7 @@ function done(G) {
   opts.push({ t: 'Rigioca questo lavoro', act: () => { G.score = 0; resetGame(G); run(G.def.intro.slice(-1).concat([{ fn: () => play(G) }]), gameView(G)); } });
   opts.push({ t: 'Torna al menu', href: G.links.home });
   setTimeout(() => run([
-    { who: 'N', text: `Turno finito! Bonus pazienza: ${G.patience} cuori x 100 = +${bonus}. Totale: ${G.score.toLocaleString('it-IT')} punti${G.score > best ? ' (nuovo record!)' : ''}.` },
+    { who: 'N', text: `${G.def.doneLabel || 'Turno finito!'} Bonus: ${G.patience} cuori x 100${G.def.timeBonus ? ` + ${Math.round(G.time)} secondi x ${G.def.timeBonus}` : ''} = +${bonus}. Totale: ${G.score.toLocaleString('it-IT')} punti${G.score > best ? ' (nuovo record!)' : ''}.` },
     ...G.def.outro,
     { choice: opts },
   ], gameView(G)), 400);
@@ -240,12 +241,25 @@ function setup() {
     if (K.item.choice) { for (const r of optionRows()) if (y > r.y - 6 && y < r.y + 6) { choose(r.o); return; } return; }
     if (K.itemT > .2) next();
   });
-  cv.addEventListener('pointermove', e => { const [x, y] = toBuf(e); K.px = x; K.py = y; });
+  cv.addEventListener('pointermove', e => {
+    const [x, y] = toBuf(e); K.px = x; K.py = y;
+    const G = K.game;
+    if (e.buttons && K.mode === 'play' && G && G.def.dragSteer && y < SH) { const a = G.def.pick(G.L, x, y); if (a) act(G, a); }
+  });
   const up = () => { const G = K.game; if (K.mode === 'play' && G && G.def.release) { const a = G.def.release(G.L); if (a) act(G, a); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('pointerleave', () => { up(); K.px = K.py = -99; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
+  const held = new Set();
+  const KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
+  const steer = () => {
+    const G = K.game; if (K.mode !== 'play' || !G || !G.def.moveKeys) return;
+    let dx = 0, dy = 0; for (const k of held) { dx += KEYS[k][0]; dy += KEYS[k][1]; }
+    act(G, { type: 'muovi', dx: Math.sign(dx), dy: Math.sign(dy) });
+  };
+  window.addEventListener('keyup', e => { if (KEYS[e.key] && held.delete(e.key)) steer(); });
   window.addEventListener('keydown', e => {
+    if (KEYS[e.key] && K.mode === 'play' && K.game && K.game.def.moveKeys) { e.preventDefault(); if (!held.has(e.key)) { held.add(e.key); steer(); } return; }
     if (K.mode !== 'talk' || !K.item) return;
     if (K.item.choice) { const n = parseInt(e.key, 10); if (n >= 1 && n <= K.item.choice.length) choose(K.item.choice[n - 1]); return; }
     if ((e.key === ' ' || e.key === 'Enter') && K.itemT > .2) { e.preventDefault(); next(); }
@@ -270,7 +284,8 @@ function frame(now) {
   if (K.mode === 'play') {
     G.time -= dt;
     G.def.update(G.L, dt, clamp(1 - G.time / G.def.duration, 0, 1), G.api);
-    if (K.mode === 'play' && G.time <= 0) { G.time = 0; done(G); }
+    if (K.mode === 'play' && G.def.isDone && G.def.isDone(G.L)) done(G);
+    else if (K.mode === 'play' && G.time <= 0) { G.time = 0; if (G.def.timeoutFails) { G.patience = 0; fail(G); } else done(G); }
   }
   if (G) { if (G.moodT > 0) { G.moodT -= dt; if (G.moodT <= 0) G.mood = null; } if (G.bark) { G.bark.t -= dt; if (G.bark.t <= 0) G.bark = null; } }
   if (K.view.update) K.view.update(dt);
@@ -280,7 +295,8 @@ function frame(now) {
   const v = K.view, spk = K.mode === 'talk' && K.item && K.item.who;
   if (playing && G) {
     b.drawImage(G.def._bg, 0, 0); G.def.draw(G.L, b, G.api);
-    VAC.ACTORS.P.draw(b, G.def.px, SH - 4, { ...(G.def.pOpts || {}), t: K.t, mood: G.mood, talk: !!G.bark, arms: G.mood === 'happy' });
+    const pose = G.def.pPose || {};
+    if (!G.def.ownPasquale) VAC.ACTORS.P.draw(b, G.def.px, pose.fy != null ? pose.fy : SH - 4, { ...(G.def.pOpts || {}), sitY: pose.sitY, t: K.t, mood: G.mood, talk: !!G.bark, arms: G.mood === 'happy' && pose.sitY == null });
   } else {
     if (typeof v.bg === 'function') v.bg(b); else if (v.bg) b.drawImage(v.bg, 0, 0);
     if (v.dim) dither(b, 0, 0, BW, SH, 'rgba(10,6,24,.55)');
@@ -298,7 +314,7 @@ function frame(now) {
   /* panel */
   R(b, 0, SH, BW, BH - SH, '#1a1430'); R(b, 0, SH, BW, 2, '#5a3a8a'); R(b, 0, SH + 2, BW, 1, '#0b0814');
   if (playing && G) {
-    for (let i = 0; i < 5; i++) heart(b, 8 + i * 9, 194, i < G.patience ? '#ff4a5a' : '#3a2a5a');
+    for (let i = 0; i < (G.def.lives || 5); i++) heart(b, 8 + i * 9, 194, i < G.patience ? '#ff4a5a' : '#3a2a5a');
     pbar(b, 8, 206, 304, 5, G.time / G.def.duration, G.time < 5 ? '#ff4a3a' : '#ffd84a');
   }
 
@@ -314,7 +330,9 @@ function frame(now) {
   for (const f of K.floaters) { f.t += dt; m.globalAlpha = clamp(1.6 - f.t * 1.4, 0, 1); tx(f.text, clamp(f.x, 40, 280), f.y - f.t * 18, f.size, f.col); }
   m.globalAlpha = 1; K.floaters = K.floaters.filter(f => f.t < 1.15);
 
-  if (playing && G && G.bark) { const w = textW(G.bark.text, 11); tx(G.bark.text, clamp(G.def.px, w / 2 + 4, BW - w / 2 - 4), SH - 56, 11, '#ffd84a'); }
+  if (playing && G && G.bark) { const w = textW(G.bark.text, 11); const pp = G.def.pasquale ? G.def.pasquale(G.L) : null;
+    const by = pp ? pp.top - 6 : G.def.pPose && G.def.pPose.sitY != null ? G.def.pPose.sitY - 38 : SH - 56;
+    tx(G.bark.text, clamp(pp ? pp.x : G.def.px, w / 2 + 4, BW - w / 2 - 4), Math.max(8, by), 11, '#ffd84a'); }
 
   if (K.mode === 'talk' && K.item && K.item.who && K.item.who !== 'N' && v.actors && v.actors[K.item.who]) {
     const a = v.actors[K.item.who], A = VAC.ACTORS[K.item.who];
@@ -325,9 +343,10 @@ function frame(now) {
   }
 
   if (playing && G) {
-    tx(`LAVORO ${G.def.num}/5 · ${G.def.name.toUpperCase()}`, 8, 185, 11, '#ffd84a', { align: 'left' });
+    tx(`${G.def.kind || 'LAVORO'} ${G.def.num}/5 · ${G.def.name.toUpperCase()}`, 8, 185, 11, '#ffd84a', { align: 'left' });
     tx(`PUNTI ${G.score.toLocaleString('it-IT')}`, 312, 185, 11, '#ffffff', { align: 'right' });
-    tx('pazienza di Gaetano', 56, 197, 10, '#8a78b0', { align: 'left' });
+    tx(G.def.patienceLabel || 'pazienza di Gaetano', 12 + (G.def.lives || 5) * 9, 197, 10, '#8a78b0', { align: 'left' });
+    if (G.def.status && G.streak < 5) tx(G.def.status(G.L), 312, 197, 11, '#ff9ad8', { align: 'right' });
     if (G.streak >= 5) tx(`COMBO x${Math.min(3, 1 + Math.floor(G.streak / 5) * .5)}`, 312, 197, 11, '#ff9a3a', { align: 'right' });
     const hv = K.px > 0 && K.py < SH && K.mode === 'play' ? (G.def.hover(G.L, K.px, K.py) || G.def.verb) : G.def.verb;
     tx(hv, 160, 224, 12, '#c8a0ff');

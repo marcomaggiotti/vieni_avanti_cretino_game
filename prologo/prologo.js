@@ -90,7 +90,7 @@ const PROLOGUE = [
     { t: 'Quanto si guadagna?', then: [{ who: 'P', text: 'E quanto si guadagna?' }, { who: 'G', text: 'Prima lavori, poi parliamo di soldi.' }] },
   ] },
   { who: 'N', text: 'Cinque lavori. Per ognuno, la pazienza di Gaetano vale cinque cuori. Ogni errore ne brucia uno.' },
-  { choice: [{ t: 'Al primo lavoro: lo studio dentistico', href: '../games/01-studio-dentistico/index.html' }, { t: 'Torna al menu', href: '../index.html' }] },
+  { choice: [{ t: 'Avanti: la Villa Rosa', href: '../games/01-studio-dentistico/index.html' }, { t: 'Torna al menu', href: '../index.html' }] },
 ];
 const CELL_SCENE = [
   { who: 'N', text: 'Intanto, in cella...' },
