@@ -143,6 +143,9 @@ function drawPerson(c, fx, fy, o = {}) {
     case 'grey': r(4, 0, 8, 4, hair); r(3, 2, 1, 6, hair); r(12, 2, 1, 6, hair); r(5, -1, 6, 1, hair); break;
     default: r(4, 1, 8, 3, hair); r(4, 4, 1, 3, hair); r(11, 4, 1, 3, hair);
   }
+  if (o.nurseCap) { r(4, -1, 8, 3, '#ffffff'); r(3, 1, 10, 1, '#e8e8f0'); r(7, -1, 2, 3, '#e02020'); r(6, 0, 4, 1, '#e02020'); }
+  if (o.mirror) { r(4, 2, 8, 1, '#3a3a40'); r(6, 0, 4, 3, '#c8ccd4'); r(7, 1, 2, 1, '#ffffff'); }
+  if (o.bandage) { r(3, 3, 1, 10, '#f4f4f4'); r(12, 3, 1, 10, '#f4f4f4'); r(4, 11, 8, 3, '#f4f4f4'); r(6, -1, 4, 2, '#f4f4f4'); r(5, -3, 1, 2, '#f4f4f4'); r(10, -3, 1, 2, '#f4f4f4'); }
   const brow = hair === '#e8e8e8' ? '#c8c8c8' : hair;
   if (o.pain || o.angry) { r(5, 5, 1, 1, brow); r(6, 4, 1, 1, brow); r(10, 5, 1, 1, brow); r(9, 4, 1, 1, brow); }
   else { r(5, 5, 2, 1, brow); r(9, 5, 2, 1, brow); }
@@ -158,6 +161,12 @@ function drawPerson(c, fx, fy, o = {}) {
   else if (o.angry) { r(6, 11, 4, 1, '#7a2020'); r(5, 12, 1, 1, '#7a2020'); r(10, 12, 1, 1, '#7a2020'); }
   else r(6, 10, 4, open ? 2 : 1, '#7a2020');
   if (o.pain) { r(13, 1, 1, 2, '#9ad8ff'); r(14, 3, 1, 1, '#9ad8ff'); }
+  if (o.drill) {
+    const hy = y + 14 + tl - 2, spin = Math.floor(t * 30) % 2;
+    R(c, x + 13, hy - 9, 3, 9, '#9aa0aa'); R(c, x + 13, hy - 9, 1, 9, '#c8ccd4'); R(c, x + 14, hy - 13, 1, 4, spin ? '#ffffff' : '#9aa0aa');
+    R(c, x + 15, hy, 1, 6, '#202020');
+  }
+  if (o.coat) r(3, hip, 10, 6, top);
   if (o.tool) { r(13, 14 + tl - 6, 1, 8, '#8a8a90'); r(12, 14 + tl - 7, 3, 2, '#b0b0b8'); }
 }
 

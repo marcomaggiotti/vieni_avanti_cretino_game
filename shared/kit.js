@@ -156,7 +156,7 @@ function gameView(G, extra) {
   return Object.assign({
     bg: c => { c.drawImage(def._bg, 0, 0); def.draw(G.L, c, G.api); },
     text: () => def.text && def.text(G.L),
-    actors: { G: { x: def.gx != null ? def.gx : 22 }, P: { x: def.px, opts: def.pOpts } }, dim: true,
+    actors: def.talkActors ? def.talkActors(G) : { G: { x: def.gx != null ? def.gx : 22 }, P: { x: def.px, opts: def.pOpts } }, dim: true,
   }, extra || {});
 }
 function resetGame(G) {
@@ -167,14 +167,15 @@ function resetGame(G) {
 function play(G) { K.mode = 'play'; K.item = null; emit(G, 'start', {}); }
 function fail(G) {
   K.mode = 'wait'; sfx.lose(); emit(G, 'fail', { score: G.score });
+  const custom = G.def.failLines ? G.def.failLines(G) : null;
   const [gl, pl] = pick([
     ['Pasquale, ma è possibile?! LICENZIATO!', 'Porca miseria, Gaetano, dammi un\'altra possibilità!'],
     ['Mi fai fare brutta figura con tutti! LICENZIATO!', 'Non è colpa mia, è la sfortuna che mi perseguita!'],
     ['Ma tu lo fai apposta! LICENZIATO!', 'Uè, uè! Io ci metto tutto l\'impegno!'],
   ]);
   setTimeout(() => run([
-    { who: 'G', text: gl, angry: true }, { who: 'P', text: pl },
-    { choice: [{ t: 'Riprova il lavoro', act: () => { G.score = 0; resetGame(G); play(G); } }, { t: 'Torna al menu', href: G.links.home }] },
+    ...(custom || [{ who: 'G', text: gl, angry: true }, { who: 'P', text: pl }]),
+    { choice: [{ t: G.def.retryLabel || 'Riprova il lavoro', act: () => { G.score = 0; resetGame(G); play(G); } }, { t: 'Torna al menu', href: G.links.home }] },
   ], gameView(G)), 600);
 }
 function done(G) {
@@ -280,7 +281,8 @@ function frame(now) {
   const v = K.view, spk = K.mode === 'talk' && K.item && K.item.who;
   if (playing && G) {
     b.drawImage(G.def._bg, 0, 0); G.def.draw(G.L, b, G.api);
-    VAC.ACTORS.P.draw(b, G.def.px, SH - 4, { ...(G.def.pOpts || {}), t: K.t, mood: G.mood, talk: !!G.bark, arms: G.mood === 'happy' });
+    const pose = G.def.pPose || {};
+    VAC.ACTORS.P.draw(b, G.def.px, pose.fy != null ? pose.fy : SH - 4, { ...(G.def.pOpts || {}), sitY: pose.sitY, t: K.t, mood: G.mood, talk: !!G.bark, arms: G.mood === 'happy' && pose.sitY == null });
   } else {
     if (typeof v.bg === 'function') v.bg(b); else if (v.bg) b.drawImage(v.bg, 0, 0);
     if (v.dim) dither(b, 0, 0, BW, SH, 'rgba(10,6,24,.55)');
@@ -314,7 +316,8 @@ function frame(now) {
   for (const f of K.floaters) { f.t += dt; m.globalAlpha = clamp(1.6 - f.t * 1.4, 0, 1); tx(f.text, clamp(f.x, 40, 280), f.y - f.t * 18, f.size, f.col); }
   m.globalAlpha = 1; K.floaters = K.floaters.filter(f => f.t < 1.15);
 
-  if (playing && G && G.bark) { const w = textW(G.bark.text, 11); tx(G.bark.text, clamp(G.def.px, w / 2 + 4, BW - w / 2 - 4), SH - 56, 11, '#ffd84a'); }
+  if (playing && G && G.bark) { const w = textW(G.bark.text, 11); const by = G.def.pPose && G.def.pPose.sitY != null ? G.def.pPose.sitY - 38 : SH - 56;
+    tx(G.bark.text, clamp(G.def.px, w / 2 + 4, BW - w / 2 - 4), by, 11, '#ffd84a'); }
 
   if (K.mode === 'talk' && K.item && K.item.who && K.item.who !== 'N' && v.actors && v.actors[K.item.who]) {
     const a = v.actors[K.item.who], A = VAC.ACTORS[K.item.who];
@@ -325,9 +328,9 @@ function frame(now) {
   }
 
   if (playing && G) {
-    tx(`LAVORO ${G.def.num}/5 · ${G.def.name.toUpperCase()}`, 8, 185, 11, '#ffd84a', { align: 'left' });
+    tx(`${G.def.kind || 'LAVORO'} ${G.def.num}/5 · ${G.def.name.toUpperCase()}`, 8, 185, 11, '#ffd84a', { align: 'left' });
     tx(`PUNTI ${G.score.toLocaleString('it-IT')}`, 312, 185, 11, '#ffffff', { align: 'right' });
-    tx('pazienza di Gaetano', 56, 197, 10, '#8a78b0', { align: 'left' });
+    tx(G.def.patienceLabel || 'pazienza di Gaetano', 56, 197, 10, '#8a78b0', { align: 'left' });
     if (G.streak >= 5) tx(`COMBO x${Math.min(3, 1 + Math.floor(G.streak / 5) * .5)}`, 312, 197, 11, '#ff9a3a', { align: 'right' });
     const hv = K.px > 0 && K.py < SH && K.mode === 'play' ? (G.def.hover(G.L, K.px, K.py) || G.def.verb) : G.def.verb;
     tx(hv, 160, 224, 12, '#c8a0ff');

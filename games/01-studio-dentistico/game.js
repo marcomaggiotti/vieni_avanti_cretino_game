@@ -1,60 +1,95 @@
-/* Lavoro 1 — Lo studio dentistico.
- * The waiting room of the former "Villa Rosa": floral wallpaper, ochre sofas, chrome arc lamp.
- * Rules live here; the only way to change them is act({type:'cura', posto}).
+/* Capitolo 1 — Lo studio dentistico (la Villa Rosa).
+ * Pasquale is a client: he thinks the old "Villa Rosa" is still a sexy bar, but it has become a dentist's office.
+ * It opens on the pixelated reference photo (the two on the sofa), which then dissolves into the pixel scene.
+ * Rules live here; the only way to change them is act({type:'offri_da_bere', posto}).
  */
 (function () {
 "use strict";
-const { R, circ, dither, rnd, pick, SH } = VAC;
+const { R, circ, dither, rnd, pick, clamp, SH } = VAC;
 
-const SIT = 134, FLOOR = 154;
-const SEATS = [46, 84, 122, 190, 228, 266];
+const SIT = 134, FLOOR = 154, STAND = 172;
 const OCHRE = '#c89434', OCHRE_L = '#dcaa48', OCHRE_D = '#a87a24';
+const SPOTS = [60, 106, 156, 198];                 // where nurses, the dentist and bandaged patients appear
+const PX = 216, SCX = 248;                         // Pasquale and the man with the scarf, on the right sofa
+const DECOR = [[46, 0], [84, 1], [122, 2], [184, 3]];
+
+/* the pixelated photo, shown at the start and then dissolved */
+const photo = new Image(); photo.src = 'foto-divano.png';
+let photoA = 1;
+const PHOTO_ORDER = (() => { const a = []; for (let y = 0; y < 88; y += 4) for (let x = 0; x < 160; x += 4) a.push([x, y, Math.random()]); return a; })();
+function drawPhoto(c) {
+  if (photoA <= 0 || !photo.complete || !photo.naturalWidth) return;
+  c.imageSmoothingEnabled = false;
+  if (photoA >= 1) { c.drawImage(photo, 0, 0, 320, SH); return; }
+  for (const [x, y, r] of PHOTO_ORDER) {          // dissolve in blocks: each 4x4 block of the photo vanishes at its own moment
+    if (r > photoA) continue;
+    c.drawImage(photo, x, y, 4, 4, x * 2, y * 2, 8, 8);
+  }
+}
 
 const TOPS = [['#8a3a3a', '#6a2a2a'], ['#3a6a8a', '#2a5068'], ['#6a8a3a', '#506a2a'], ['#7a5a8a', '#5e446c'], ['#b08040', '#8a6430'], ['#5a5a6a', '#444452']];
-const HAIRS = ['#2a1c18', '#5a3a20', '#8a6a3a', '#9a9a9e', '#1a1010', '#c8a060'];
-function patientLook() {
-  const style = pick(['short', 'short', 'long', 'bun', 'oldbald', 'grey']);
-  const [top, topD] = pick(TOPS);
-  const female = style === 'long' || style === 'bun';
-  return {
-    h: Math.random() < .12 ? 34 : pick([40, 42, 44]), top, topD, style,
-    hair: style === 'oldbald' || style === 'grey' ? pick(['#9a9a9e', '#d8d8d8']) : pick(HAIRS),
-    pants: pick(['#3a3c46', '#4a3a2a', '#2a3448', '#5a4a3a']), skirt: female && Math.random() < .7,
-    glasses: Math.random() < .2, skin: pick(['#e8b088', '#f0c098', '#d09870', '#c88a60']),
-  };
+function look(i) {
+  const [top, topD] = TOPS[i % TOPS.length];
+  return [
+    { h: 42, top, topD, style: 'long', hair: '#5a3a20', skirt: true, pants: '#3a3c46' },
+    { h: 40, top, topD, style: 'oldbald', hair: '#d8d8d8', glasses: true, pants: '#4a3a2a' },
+    { h: 44, top, topD, style: 'short', hair: '#2a1c18', pants: '#2a3448', mustache: '#2a1c18' },
+    { h: 40, top, topD, style: 'bun', hair: '#9a9a9e', skirt: true, pants: '#5a4a3a' },
+  ][i % 4];
 }
-const DECOY = { h: 44, top: '#4a3e38', topD: '#382e28', pants: '#2e2622', style: 'hat', hair: '#9a9a9e', mustache: '#9a9a9e', shirt: '#e8e0d0', tie: '#6a1a2a' };
-const headTop = s => SIT - ((s.look && s.look.h) || 42) + 12;
+const NURSE = () => ({ h: 42, top: '#f4f4f8', topD: '#d8d8e4', pants: '#f4f4f8', skirt: true, style: pick(['bun', 'long']), hair: pick(['#c8a060', '#5a3a20', '#1a1010', '#8a3a20']), nurseCap: true, skin: pick(['#f0c098', '#e8b088']) });
+const DENTIST = { h: 46, top: '#f4f4f8', topD: '#d0d0dc', pants: '#3a3c46', coat: true, style: 'grey', hair: '#7a7a80', glasses: true, mirror: true, drill: true };
+const SWOLLEN = () => ({ h: 42, ...pick(TOPS).reduce((o, v, i) => (o[i ? 'topD' : 'top'] = v, o), {}), style: pick(['short', 'oldbald']), hair: pick(['#2a1c18', '#9a9a9e']), pants: '#404858', bandage: true, pain: true });
+
+const WHO = { nurse: 'infermiera', dentist: 'dentista col trapano', swollen: 'paziente col dente fasciato' };
 
 const DEF = {
-  id: 'studio-dentistico', num: 1, name: 'Lo studio dentistico', duration: 32, px: 302, gx: 200, verb: 'Manda il paziente dal dottore',
-  pOpts: { outfit: 'turtle' },
-  actions: [{ type: 'cura', posto: '0..5', descrizione: 'Manda dal dottore chi sta sul posto indicato. Giusto solo se ha mal di denti; sbagliato se è un vecchio cliente col cappello.' }],
+  id: 'studio-dentistico', num: 1, kind: 'CAPITOLO', name: 'Lo studio dentistico', duration: 32, px: PX,
+  verb: 'Offri da bere alla «signorina»', patienceLabel: 'pazienza del dentista', retryLabel: 'Riprova il capitolo',
+  pOpts: { outfit: 'turtle' }, pPose: { sitY: SIT, fy: FLOOR },
+  actions: [{ type: 'offri_da_bere', posto: '0..3', descrizione: 'Pasquale offre da bere a chi è in piedi nel posto indicato. Giusto con le infermiere (le «signorine»); sbagliato col dentista e coi pazienti fasciati.' }],
 
   intro: [
-    { who: 'N', text: 'Primo lavoro: assistente in uno studio dentistico. Fino a poco tempo fa, in questi locali c\'era una casa chiusa, la Villa Rosa.' },
-    { who: 'SC', text: 'Mi scusi, lei è il dentista? Ho un molare che mi fa vedere le stelle.' },
-    { who: 'P', text: 'Io sono l\'assistente. Il dottore è di là... Lo vuol vedere?' },
-    { who: 'SC', text: 'Il dottore?' },
-    { who: 'P', text: 'No, il molare! Apra la bocca, che glielo guardo io!' },
-    { who: 'G', text: 'Pasquale! Tu non guardi niente. Chi ha mal di denti lo mandi dal dottore. E se entra qualcuno a chiedere della signorina Jolanda, lo lasci stare!' },
+    { who: 'N', photo: true, text: 'Pasquale ha in tasca un indirizzo: Villa Rosa. Lui la Villa Rosa se la ricorda bene: signorine, musica, champagne...' },
+    { who: 'SC', photo: true, text: 'Anche lei qui per il molare? Io ho un dolore che non le dico. Lo vuol vedere?' },
+    { who: 'P', photo: true, text: 'Lo spettacolo? Eccome se lo voglio vedere! Quando cominciano le signorine?' },
+    { who: 'SC', text: 'Le signorine? Qui c\'è solo il dentista.' },
+    { who: 'P', text: 'Il dentista... Si chiama così, adesso? Che modernità! Champagne per tutti!' },
     { choice: [
-      { t: 'Chi è la signorina Jolanda?', then: [{ who: 'P', text: 'Chi è la signorina Jolanda?' }, { who: 'G', text: 'Non lo vuoi sapere, Pasquale.' }] },
-      { t: 'Io sono un professionista, Gaetano.', then: [{ who: 'P', text: 'Io sono un professionista, Gaetano.' }, { who: 'G', text: 'Da quando?' }] },
-      { t: 'E il signore con la sciarpa?', then: [{ who: 'P', text: 'E il signore con la sciarpa?' }, { who: 'SC', text: 'Io vado dal dottore da solo, grazie.' }] },
+      { t: 'Cameriere, champagne!', then: [{ who: 'P', text: 'Cameriere! Champagne per me e per il signore!' }, { who: 'SC', text: 'Ma quale cameriere. Quella è l\'infermiera.' }] },
+      { t: 'E la musica dov\'è?', then: [{ who: 'P', text: 'E la musica? Senza musica che sexy bar è?' }, { who: 'SC', text: 'Quella che sente è il trapano.' }] },
+      { t: 'Io sono un uomo di mondo.', then: [{ who: 'P', text: 'Non si preoccupi, io sono un uomo di mondo.' }, { who: 'SC', text: 'Si vede, si vede.' }] },
     ] },
-    { who: 'N', text: 'COME SI GIOCA: clicca chi si tiene la guancia prima che il cerchio rosso si chiuda, e lo mandi dal dottore. Non toccare i signori col cappello che cercano la signorina Jolanda.' },
+    { who: 'N', text: 'COME SI GIOCA: clicca le «signorine» (sono le infermiere) per offrire da bere prima che rientrino. Non cliccare il dentista col trapano, e lascia stare i pazienti col dente fasciato.' },
   ],
   outro: [
-    { who: 'N', text: 'Il dentista licenzia Pasquale lo stesso: ha fatto l\'anestesia anche alla segretaria.' },
-    { who: 'P', text: 'Ma quella si lamentava! Io pensavo che le faceva male un dente!' },
+    { who: 'N', text: 'Alla fine Pasquale si ritrova sulla poltrona: niente champagne, solo un\'otturazione.' },
+    { who: 'P', text: 'Però l\'infermiera era carina... Domani torno per lo spettacolo!' },
+    { who: 'G', text: 'Pasquale! La Villa Rosa ha chiuso vent\'anni fa! Basta divertimenti: ti ho trovato un lavoro da guardacaccia.' },
+  ],
+  failLines: () => [
+    { who: 'N', text: 'Il dentista prende Pasquale sottobraccio: «Prego, si accomodi. Tocca a lei.»' },
+    { who: 'P', text: 'No, il trapano no! Io volevo solo lo champagne!' },
   ],
 
+  talkActors: () => ({
+    P: { x: PX, sitY: SIT, fy: FLOOR, opts: { outfit: 'turtle' } }, G: { x: 156 },
+  }),
   introView(G) {
-    return {
-      bg: c => c.drawImage(DEF._bg, 0, 0), text: () => DEF.text(G.L, true), dim: false,
-      actors: { P: { x: 66, sitY: SIT, fy: FLOOR, opts: { outfit: 'turtle' } }, SC: { x: 94, sitY: SIT, fy: FLOOR, z: 1 }, G: { x: 214 } },
+    photoA = 1;
+    const view = {
+      bg: c => { c.drawImage(DEF._bg, 0, 0); DEF.drawDecor(c, VAC.K.t); },
+      text: () => { if (photoA <= 0) DEF.text(null); },
+      actors: { P: { x: 92, sitY: SIT, fy: FLOOR, opts: { outfit: 'turtle' } }, SC: { x: 165, sitY: SIT, fy: FLOOR, z: 1 } },
+      drawFront: drawPhoto,
+      update(dt) {
+        const it = VAC.K.item;
+        if (it && it.photo) return;
+        if (photoA >= 1) { view.actors.P.x = PX; view.actors.SC.x = SCX; }
+        photoA = Math.max(0, photoA - dt / 1.6);
+      },
     };
+    return view;
   },
 
   bg(c) {
@@ -91,87 +126,93 @@ const DEF = {
     }
   },
 
-  init(L) {
-    L.spawn = .7;
-    L.seats = SEATS.map((x, i) => (i === 1 || i === 4) ? { x, st: 'empty', delay: rnd(.4, 1.6), look: null } : { x, st: 'calm', look: patientLook(), t: 0 });
+  drawDecor(c, t) {
+    for (const [x, k] of DECOR) VAC.drawPerson(c, x, FLOOR, { ...look(k), sitY: SIT, t, talk: Math.sin(t * .7 + k * 2) > .96 });
   },
+  init(L) { L.spawn = .6; L.spots = SPOTS.map(x => ({ x, st: 'empty', t: 0, win: 1, look: null })); },
   update(L, dt, p, api) {
     L.spawn -= dt;
     if (L.spawn <= 0) {
       L.spawn = 1.05 - p * .5;
-      const calm = L.seats.filter(s => s.st === 'calm');
-      if (calm.length) { const s = pick(calm); s.st = 'pain'; s.win = s.t = 1.9 - p * .8; }
-    }
-    for (const s of L.seats) {
-      if (s.st === 'empty') {
-        s.delay -= dt;
-        if (s.delay <= 0) {
-          if (Math.random() < .25 + p * .15) { s.st = 'decoy'; s.look = DECOY; s.win = s.t = 1.8; }
-          else { s.st = 'calm'; s.look = patientLook(); }
-        }
-      } else if (s.st === 'pain') {
-        s.t -= dt;
-        if (s.t <= 0) { s.st = 'angry'; s.t = .7; api.mistake('AHIAAA!', s.x, headTop(s) - 10); }
-      } else if (s.st === 'decoy' || s.st === 'cured' || s.st === 'angry') {
-        s.t -= dt;
-        if (s.t <= 0) { s.st = 'empty'; s.look = null; s.delay = rnd(.5, 1.5) - p * .3; }
+      const free = L.spots.filter(s => s.st === 'empty');
+      if (free.length) {
+        const s = pick(free), r = Math.random();
+        if (r < .55) { s.st = 'nurse'; s.look = NURSE(); s.win = s.t = 2 - p * .7; }
+        else if (r < .8) { s.st = 'dentist'; s.look = DENTIST; s.win = s.t = 1.7; VAC.sfx.fill(); }
+        else { s.st = 'swollen'; s.look = SWOLLEN(); s.win = s.t = 1.7; }
       }
+    }
+    for (const s of L.spots) {
+      if (s.st === 'empty') continue;
+      s.t -= dt;
+      if (s.t > 0) continue;
+      if (s.st === 'nurse') { s.st = 'gone'; s.t = .4; api.mistake('La «signorina» è sparita!', s.x, STAND - 56); }
+      else if (s.st === 'gone' || s.st === 'served') { s.st = 'empty'; s.look = null; }
+      else { s.st = 'gone'; s.t = .4; }
     }
   },
   act(L, a, api) {
-    if (a.type !== 'cura') return { ok: false, reason: 'Azione sconosciuta: ' + a.type };
-    const s = L.seats[a.posto];
+    if (a.type !== 'offri_da_bere') return { ok: false, reason: 'Azione sconosciuta: ' + a.type };
+    const s = L.spots[a.posto];
     if (!s) return { ok: false, reason: 'Posto inesistente.' };
-    const y = headTop(s);
-    if (s.st === 'pain') { api.hit(100, pick(['Dal dottore!', 'Avanti il prossimo!', 'Si accomodi!']), s.x, y - 6); s.st = 'cured'; s.t = .6; return { ok: true, esito: 'curato' }; }
-    if (s.st === 'decoy') { s.st = 'empty'; s.look = null; s.delay = 1; api.mistake('Qui ora si curano i denti!', s.x, y - 14); return { ok: true, esito: 'errore' }; }
-    if (s.st === 'calm') { api.note('Aspetti il suo turno!', s.x, y - 8); return { ok: true, esito: 'nessuno' }; }
-    return { ok: false, reason: 'Il posto è vuoto.' };
+    const y = STAND - (s.look ? s.look.h : 42);
+    if (s.st === 'nurse') {
+      api.hit(120, pick(['Champagne, signorina?', 'Che bella serata!', 'Un balletto?']), s.x, y - 6);
+      api.note('Sono l\'infermiera!', s.x, y + 14);
+      s.st = 'served'; s.t = .6; return { ok: true, esito: 'offerto' };
+    }
+    if (s.st === 'dentist') { s.st = 'gone'; s.t = .4; api.mistake('Prego, si accomodi!', s.x, y - 10); return { ok: true, esito: 'errore' }; }
+    if (s.st === 'swollen') { s.st = 'gone'; s.t = .4; api.mistake(pick(['Ho un ascesso, altro che balletto!', 'Giù le mani, ho il dente!']), s.x, y - 10); return { ok: true, esito: 'errore' }; }
+    return { ok: false, reason: 'Lì non c\'è nessuno.' };
   },
   pick(L, x, y) {
-    for (let i = 0; i < L.seats.length; i++) {
-      const s = L.seats[i];
-      if (s.st === 'empty' || !s.look) continue;
-      if (Math.abs(x - s.x) < 18 && y > headTop(s) - 6 && y < SIT + 6) return { type: 'cura', posto: i };
+    for (let i = 0; i < L.spots.length; i++) {
+      const s = L.spots[i];
+      if (!['nurse', 'dentist', 'swollen'].includes(s.st)) continue;
+      if (Math.abs(x - s.x) < 14 && y > STAND - s.look.h - 6 && y < STAND) return { type: 'offri_da_bere', posto: i };
     }
     return null;
   },
-  observe(L) {
-    const NAME = { empty: 'vuoto', calm: 'in attesa', pain: 'mal di denti', decoy: 'vecchio cliente', cured: 'dal dottore', angry: 'arrabbiato' };
-    return { posti: L.seats.map((s, i) => ({ posto: i, stato: NAME[s.st], tempo: (s.st === 'pain' || s.st === 'decoy') ? +s.t.toFixed(2) : null })) };
-  },
+  observe(L) { return { posti: L.spots.map((s, i) => ({ posto: i, chi: WHO[s.st] || null, tempo: WHO[s.st] ? +s.t.toFixed(2) : null })) }; },
   hover(L, x, y) {
     const a = this.pick(L, x, y); if (!a) return null;
-    const s = L.seats[a.posto];
-    return s.st === 'pain' ? 'Manda il paziente dal dottore' : s.st === 'decoy' ? 'Guarda il vecchio cliente (meglio non toccarlo)' : 'Guarda il paziente in attesa';
+    const st = L.spots[a.posto].st;
+    return st === 'nurse' ? 'Offri da bere alla «signorina»' : st === 'dentist' ? 'Guarda il dentista (meglio di no!)' : 'Guarda il paziente fasciato';
   },
   draw(L, c, api) {
     const t = api.t;
-    for (const s of L.seats) {
+    this.drawDecor(c, t);
+    if (!L) return;
+    VAC.drawPerson(c, SCX, FLOOR, { ...VAC.LOOKS.SCARF, sitY: SIT, t });
+    for (const s of L.spots) {
       if (s.st === 'empty' || !s.look) continue;
-      if (s.st === 'cured' || s.st === 'angry') c.globalAlpha = Math.max(0, Math.min(1, s.t / .6));
-      VAC.drawPerson(c, s.x, FLOOR, { ...s.look, sitY: SIT, t, pain: s.st === 'pain', happy: s.st === 'cured', angry: s.st === 'angry' });
+      const fading = s.st === 'gone' || s.st === 'served';
+      if (fading) c.globalAlpha = clamp(s.t / .5, 0, 1);
+      VAC.drawPerson(c, s.x, STAND, { ...s.look, t, happy: s.st === 'served' });
       c.globalAlpha = 1;
-      const top = headTop(s);
-      if (s.st === 'pain') {
-        dither(c, s.x - 12, top - 4, 24, 20, 'rgba(255,60,60,.35)');
-        VAC.ring(c, s.x, top + 6, 13, s.t / s.win, '#ff3030');
-        const ty = top - 16 + Math.round(Math.sin(t * 12) * 2);          // pixel tooth
-        R(c, s.x - 3, ty, 7, 5, '#ffffff'); R(c, s.x - 3, ty + 5, 2, 3, '#ffffff'); R(c, s.x + 2, ty + 5, 2, 3, '#ffffff'); R(c, s.x - 1, ty + 1, 1, 2, '#ff4040');
-      } else if (s.st === 'decoy') {
-        R(c, s.x - 28, top - 20, 56, 12, '#ffffff'); R(c, s.x - 2, top - 8, 4, 3, '#ffffff');
+      const top = STAND - s.look.h;
+      if (s.st === 'nurse') {
+        VAC.ring(c, s.x, top + 6, 13, s.t / s.win, '#ff7ab0');
+        const hy = top - 12 + Math.round(Math.sin(t * 6) * 2);           // what Pasquale sees: little hearts
+        for (const [dx, sz] of [[-7, 1], [6, 1]]) { R(c, s.x + dx - 2, hy, 2, 2, '#ff5a9a'); R(c, s.x + dx + 1, hy, 2, 2, '#ff5a9a'); R(c, s.x + dx - 2, hy + 2, 5, 1, '#ff5a9a'); R(c, s.x + dx - 1, hy + 3, 3, 1, '#ff5a9a'); R(c, s.x + dx, hy + 4, 1, 1, '#ff5a9a'); }
+      } else if (s.st === 'dentist' || s.st === 'swollen') {
+        R(c, s.x - 22, top - 18, 44, 12, '#ffffff'); R(c, s.x - 2, top - 6, 4, 3, '#ffffff');
       }
     }
   },
-  text(L, intro) {
+  text(L) {
     VAC.tx('VILLA ROSA', 160, 15, 9, '#f2b8c8', { font: VAC.PX });
     VAC.strike(112, 15, 96, '#ffd84a');
     VAC.tx('STUDIO DENTISTICO', 160, 29, 8, '#ffd84a', { font: VAC.PX });
     VAC.tx('DOTT.', 156, 61, 7, '#5a3a22', { shadow: false });
-    if (intro || !L) return;
-    for (const s of L.seats) if (s.st === 'decoy') VAC.tx('Jolanda c\'è?', s.x, headTop(s) - 14.5, 10, '#7a1a40', { shadow: false });
+    if (!L) return;
+    for (const s of L.spots) {
+      const top = s.look ? STAND - s.look.h : 0;
+      if (s.st === 'dentist') VAC.tx('Il prossimo!', s.x, top - 12.5, 10, '#2a3a6a', { shadow: false });
+      if (s.st === 'swollen') VAC.tx('Ahi, il dente!', s.x, top - 12.5, 10, '#7a1a40', { shadow: false });
+    }
   },
 };
 
-VAC.startGame(DEF, { next: '../02-guardacaccia/index.html', nextLabel: 'Prossimo lavoro: il guardacaccia', home: '../../index.html' });
+VAC.startGame(DEF, { next: '../02-guardacaccia/index.html', nextLabel: 'Avanti: il guardacaccia', home: '../../index.html' });
 })();
